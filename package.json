@@ -1,0 +1,34 @@
+{
+  "name": "money-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "cf-typegen": "wrangler types",
+    "test": "node --test test/*.test.ts",
+    "test:api": "node --test --test-concurrency=1 test/integration/*.test.ts",
+    "test:all": "npm test && npm run test:api",
+    "db:migrate:local": "wrangler d1 migrations apply money_tracker --local",
+    "db:migrate:remote": "wrangler d1 migrations apply money_tracker --remote",
+    "db:seed:local": "wrangler d1 execute money_tracker --local --file=./seed/demo.sql",
+    "db:seed:remote": "wrangler d1 execute money_tracker --remote --file=./seed/demo.sql",
+    "dev:personal": "wrangler dev -c wrangler.personal.jsonc",
+    "deploy:personal": "wrangler deploy -c wrangler.personal.jsonc",
+    "db:migrate:remote:personal": "wrangler d1 migrations apply money_tracker --remote -c wrangler.personal.jsonc"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "wrangler": "^4.42.0"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "^13.3.3"
+  },
+  "description": "Rastreador de finanzas personales con captura en lenguaje natural: Cloudflare Workers + D1 + PWA sin build.",
+  "license": "MIT"
+}

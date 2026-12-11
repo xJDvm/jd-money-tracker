@@ -1,0 +1,30 @@
+# Dependencias y estado local de Wrangler
+node_modules/
+.wrangler/
+
+# Secretos (nunca se suben)
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+.app-password
+.prod-token
+*.pem
+*.key
+
+# Configuración y datos personales: viven solo en tu máquina
+wrangler.personal.jsonc
+personal/
+
+# Respaldos y volcados de la base de datos
+*.sqlite
+*.sqlite3
+*.db
+backups/
+
+# Sistema / editor
+.DS_Store
+.claude/
+.idea/
+.vscode/

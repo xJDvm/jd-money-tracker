@@ -1,0 +1,3 @@
+# Copia este archivo a .dev.vars para desarrollo local (npm run dev). .dev.vars no se sube a git.
+APP_PASSWORD=cambia-esta-contraseña
+CAPTURE_TOKEN=cambia-este-token-largo-y-aleatorio

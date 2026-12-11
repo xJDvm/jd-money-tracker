@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Configuración base para desplegar tu propia instancia. Para tus valores reales, copia este
+  // archivo a wrangler.personal.jsonc (ignorado por git) y usa los scripts `*:personal` de package.json.
+  "name": "money-tracker",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-11-05",
+  "observability": { "enabled": true },
+  // App web (./public). El Worker solo atiende /api/*; el resto lo sirve Assets como SPA.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "money_tracker",
+      // Crea tu base con `npx wrangler d1 create money_tracker` y pega aquí su id.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Secretos (nunca en este archivo): APP_PASSWORD (app web) y CAPTURE_TOKEN (Atajo / integraciones).
+  //   npx wrangler secret put APP_PASSWORD
+  //   npx wrangler secret put CAPTURE_TOKEN
+  // En local se leen de .dev.vars (ver .dev.vars.example).
+  "vars": {
+    "DEFAULT_ACCOUNT": "efectivo",   // id de la cuenta que se usa si no mencionas ninguna
+    "TIMEZONE_OFFSET": "+00:00"      // tu zona horaria, p. ej. "-04:00" (Venezuela) o "+01:00"
+  }
+}
