@@ -138,8 +138,10 @@ Deploy steps: render the Wrangler config from GitHub variables (`scripts/render-
 | Value | Where | Secret? |
 |---|---|---|
 | `APP_PASSWORD`, `CAPTURE_TOKEN` | Cloudflare (`wrangler secret put`); the pipeline never touches them | yes |
-| `CLOUDFLARE_API_TOKEN` | GitHub secret in the `production` environment | yes |
-| `CLOUDFLARE_ACCOUNT_ID`, `CF_WORKER_NAME`, `CF_D1_DATABASE_ID`, `DEFAULT_ACCOUNT`, `TIMEZONE_OFFSET`, `CF_APP_URL` | GitHub repository variables | no |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CF_WORKER_NAME`, `CF_D1_DATABASE_ID`, `CF_APP_URL` | GitHub secrets in the `production` environment | yes (see note) |
+| `DEFAULT_ACCOUNT`, `TIMEZONE_OFFSET`, `DEPLOY_ENABLED` | GitHub repository variables | no |
+
+> Actions logs are **public** on a public repo, and GitHub prints variables as plain text but masks secrets as `***`. That is why everything that identifies your account (IDs, worker name, URL) is stored as a secret even though it is not a credential.
 
 **Setup**
 
@@ -148,15 +150,17 @@ Deploy steps: render the Wrangler config from GitHub variables (`scripts/render-
    ```bash
    gh secret set CLOUDFLARE_API_TOKEN --env production
    ```
-3. Set the variables (repository level):
+3. Store the account values as secrets and the harmless settings as variables:
    ```bash
-   gh variable set CLOUDFLARE_ACCOUNT_ID --body "<your account id>"
-   gh variable set CF_WORKER_NAME --body "<your worker name>"
-   gh variable set CF_D1_DATABASE_ID --body "<id from: npx wrangler d1 list>"
+   gh secret set CLOUDFLARE_ACCOUNT_ID --env production --body "<your account id>"
+   gh secret set CF_WORKER_NAME --env production --body "<your worker name>"
+   gh secret set CF_D1_DATABASE_ID --env production --body "<id from: npx wrangler d1 list>"
+   gh secret set CF_APP_URL --env production --body "https://<your-worker>.<subdomain>.workers.dev"
    gh variable set TIMEZONE_OFFSET --body "-04:00"
-   gh variable set CF_APP_URL --body "https://<your-worker>.<subdomain>.workers.dev"
+   gh variable set DEFAULT_ACCOUNT --body "<default account id>"
+   gh variable set DEPLOY_ENABLED --body true
    ```
-Until `CF_WORKER_NAME` exists the deploy job is skipped, so a fork or a fresh clone only runs the tests. Pull requests never receive secrets, and the workflow never uses `pull_request_target`.
+Until `DEPLOY_ENABLED` is `true` the deploy job is skipped, so a fork or a fresh clone only runs the tests. Pull requests never receive secrets, and the workflow never uses `pull_request_target`.
 
 ## Security
 
