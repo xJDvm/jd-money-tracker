@@ -1,0 +1,73 @@
+# CI + despliegue a Cloudflare.
+#   - En cada push y pull request: tipado y pruebas (sin acceso a secretos).
+#   - En push a main: despliegue, solo si pasan las pruebas, ya configuradas las variables
+#     de GitHub y con la aprobación del environment `production`.
+# Ver "CI/CD" en el README para la configuración (token, variables, aprobación).
+name: CI & Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:all
+
+  deploy:
+    needs: test
+    # Solo en main, nunca en pull requests, y solo si ya configuraste las variables (ver README).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CF_WORKER_NAME != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production # aquí se exige la aprobación manual y viven los secretos
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CF_WORKER_NAME: ${{ vars.CF_WORKER_NAME }}
+      CF_D1_DATABASE_ID: ${{ vars.CF_D1_DATABASE_ID }}
+      DEFAULT_ACCOUNT: ${{ vars.DEFAULT_ACCOUNT }}
+      TIMEZONE_OFFSET: ${{ vars.TIMEZONE_OFFSET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Generar la configuración de despliegue
+        run: node scripts/render-wrangler.mjs wrangler.ci.jsonc
+      - name: Punto de restauración de la base (D1 Time Travel)
+        # El marcador no es sensible. Para volver atrás: wrangler d1 time-travel restore money_tracker --bookmark=<marcador>
+        run: npx wrangler d1 time-travel info money_tracker -c wrangler.ci.jsonc
+      - name: Aplicar migraciones
+        run: npx wrangler d1 migrations apply money_tracker --remote -c wrangler.ci.jsonc
+      - name: Desplegar
+        run: npx wrangler deploy -c wrangler.ci.jsonc
+      - name: Comprobar que responde
+        if: vars.CF_APP_URL != ''
+        env:
+          APP_URL: ${{ vars.CF_APP_URL }}
+        run: |
+          for i in 1 2 3 4 5; do
+            if curl -fsS "$APP_URL/api/health" | grep -q '"ok":true'; then echo "OK"; exit 0; fi
+            sleep 5
+          done
+          echo "::error::La app no respondió en /api/health"; exit 1

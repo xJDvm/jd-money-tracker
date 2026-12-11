@@ -123,7 +123,40 @@ migrations/     SQL schema (D1), applied in order
 seed/           Optional sample data (accounts, categories, people)
 test/           Parser unit tests + API integration tests (software WebAuthn authenticator included)
 docs/           Security audit and change notes
+.github/        CI/CD workflow (tests + deploy to Cloudflare)
+scripts/        render-wrangler.mjs: builds the deploy config from GitHub variables
 ```
+
+## CI/CD (GitHub Actions)
+
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) runs on every push and pull request: type-check, unit tests and the 55 integration tests. On a push to `main` it then deploys to Cloudflare, but **only** once you have configured the variables below and approved the run in the `production` environment.
+
+Deploy steps: render the Wrangler config from GitHub variables (`scripts/render-wrangler.mjs`) → print a D1 Time Travel restore point → apply migrations → `wrangler deploy` → check `/api/health`.
+
+**What goes where**
+
+| Value | Where | Secret? |
+|---|---|---|
+| `APP_PASSWORD`, `CAPTURE_TOKEN` | Cloudflare (`wrangler secret put`); the pipeline never touches them | yes |
+| `CLOUDFLARE_API_TOKEN` | GitHub secret in the `production` environment | yes |
+| `CLOUDFLARE_ACCOUNT_ID`, `CF_WORKER_NAME`, `CF_D1_DATABASE_ID`, `DEFAULT_ACCOUNT`, `TIMEZONE_OFFSET`, `CF_APP_URL` | GitHub repository variables | no |
+
+**Setup**
+
+1. Create a Cloudflare API token: dashboard → *My Profile → API Tokens → Create Token → Create Custom Token*. Name it after the repo, and give it only **Account → Workers Scripts → Edit** and **Account → D1 → Edit**, with *Account Resources* limited to your account. Optionally set an expiry date. Copy the token once.
+2. Create the `production` environment with a required reviewer (*Settings → Environments*), then store the token. `gh secret set` asks for the value without echoing it:
+   ```bash
+   gh secret set CLOUDFLARE_API_TOKEN --env production
+   ```
+3. Set the variables (repository level):
+   ```bash
+   gh variable set CLOUDFLARE_ACCOUNT_ID --body "<your account id>"
+   gh variable set CF_WORKER_NAME --body "<your worker name>"
+   gh variable set CF_D1_DATABASE_ID --body "<id from: npx wrangler d1 list>"
+   gh variable set TIMEZONE_OFFSET --body "-04:00"
+   gh variable set CF_APP_URL --body "https://<your-worker>.<subdomain>.workers.dev"
+   ```
+Until `CF_WORKER_NAME` exists the deploy job is skipped, so a fork or a fresh clone only runs the tests. Pull requests never receive secrets, and the workflow never uses `pull_request_target`.
 
 ## Security
 

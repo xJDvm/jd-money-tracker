@@ -84,6 +84,37 @@ Las transferencias y cambios mueven los saldos pero no cuentan en los reportes d
 
 Crea un Atajo con: **Dictar texto** → **Obtener contenido de URL** (`POST https://TU-DOMINIO/api/capture`, encabezado `Authorization: Bearer TU_TOKEN`, cuerpo JSON `text` = texto dictado) → **Mostrar resultado** (el `message` de la respuesta). Asígnalo al Botón de acción, al Toque posterior o a Siri. El token solo vive dentro del Atajo, en tu teléfono.
 
+## CI/CD (GitHub Actions)
+
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) corre en cada push y pull request: tipado, pruebas unitarias y las 55 de integración. En un push a `main` despliega a Cloudflare, pero **solo** si configuraste las variables de abajo y apruebas la ejecución en el environment `production`.
+
+Pasos del despliegue: generar la configuración de Wrangler desde variables de GitHub (`scripts/render-wrangler.mjs`) → mostrar un punto de restauración de D1 (Time Travel) → aplicar migraciones → `wrangler deploy` → comprobar `/api/health`.
+
+**Qué va dónde**
+
+| Valor | Dónde | ¿Secreto? |
+|---|---|---|
+| `APP_PASSWORD`, `CAPTURE_TOKEN` | Cloudflare (`wrangler secret put`); el pipeline nunca los toca | sí |
+| `CLOUDFLARE_API_TOKEN` | Secreto de GitHub en el environment `production` | sí |
+| `CLOUDFLARE_ACCOUNT_ID`, `CF_WORKER_NAME`, `CF_D1_DATABASE_ID`, `DEFAULT_ACCOUNT`, `TIMEZONE_OFFSET`, `CF_APP_URL` | Variables del repositorio en GitHub | no |
+
+**Configuración**
+
+1. Crea un token de API en Cloudflare: panel → *My Profile → API Tokens → Create Token → Create Custom Token*. Ponle el nombre del repo y dale solo **Account → Workers Scripts → Edit** y **Account → D1 → Edit**, con *Account Resources* limitado a tu cuenta. Si quieres, ponle fecha de expiración. Cópialo una sola vez.
+2. Crea el environment `production` con un revisor obligatorio (*Settings → Environments*) y guarda el token. `gh secret set` pide el valor sin mostrarlo:
+   ```bash
+   gh secret set CLOUDFLARE_API_TOKEN --env production
+   ```
+3. Define las variables (a nivel de repositorio):
+   ```bash
+   gh variable set CLOUDFLARE_ACCOUNT_ID --body "<id de tu cuenta>"
+   gh variable set CF_WORKER_NAME --body "<nombre de tu worker>"
+   gh variable set CF_D1_DATABASE_ID --body "<id de: npx wrangler d1 list>"
+   gh variable set TIMEZONE_OFFSET --body "-04:00"
+   gh variable set CF_APP_URL --body "https://<tu-worker>.<subdominio>.workers.dev"
+   ```
+Mientras no exista `CF_WORKER_NAME`, el job de despliegue se omite: un fork o un clon nuevo solo corre las pruebas. Los pull requests nunca reciben secretos y el workflow nunca usa `pull_request_target`.
+
 ## Seguridad
 
 - SQL siempre con parámetros; el HTML dinámico del frontend pasa por una función de escape.

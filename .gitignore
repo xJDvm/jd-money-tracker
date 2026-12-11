@@ -28,3 +28,6 @@ backups/
 .claude/
 .idea/
 .vscode/
+
+# Generado en CI por scripts/render-wrangler.mjs
+wrangler.ci.jsonc
