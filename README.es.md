@@ -100,7 +100,7 @@ Pasos del despliegue: generar la configuración de Wrangler desde variables de G
 
 **Configuración**
 
-1. Crea un token de API en Cloudflare: panel → *My Profile → API Tokens → Create Token → Create Custom Token*. Ponle el nombre del repo y dale solo **Account → Workers Scripts → Edit** y **Account → D1 → Edit**, con *Account Resources* limitado a tu cuenta. Si quieres, ponle fecha de expiración. Cópialo una sola vez.
+1. Crea un token de API en Cloudflare: panel → *My Profile → API Tokens → Create Token → Create Custom Token*. Ponle el nombre del repo y dale solo **Account → Workers Scripts → Edit**, **Account → D1 → Edit** y **Account → Account Settings → Read**, con *Account Resources* limitado a tu cuenta. Si quieres, ponle fecha de expiración. Cópialo una sola vez.
 2. Crea el environment `production` con un revisor obligatorio (*Settings → Environments*) y guarda el token. `gh secret set` pide el valor sin mostrarlo:
    ```bash
    gh secret set CLOUDFLARE_API_TOKEN --env production

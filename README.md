@@ -143,7 +143,7 @@ Deploy steps: render the Wrangler config from GitHub variables (`scripts/render-
 
 **Setup**
 
-1. Create a Cloudflare API token: dashboard → *My Profile → API Tokens → Create Token → Create Custom Token*. Name it after the repo, and give it only **Account → Workers Scripts → Edit** and **Account → D1 → Edit**, with *Account Resources* limited to your account. Optionally set an expiry date. Copy the token once.
+1. Create a Cloudflare API token: dashboard → *My Profile → API Tokens → Create Token → Create Custom Token*. Name it after the repo, and give it only **Account → Workers Scripts → Edit**, **Account → D1 → Edit** and **Account → Account Settings → Read**, with *Account Resources* limited to your account. Optionally set an expiry date. Copy the token once.
 2. Create the `production` environment with a required reviewer (*Settings → Environments*), then store the token. `gh secret set` asks for the value without echoing it:
    ```bash
    gh secret set CLOUDFLARE_API_TOKEN --env production
