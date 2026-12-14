@@ -27,6 +27,32 @@ async function afterSave(ids, message) {
   });
 }
 
+/** "¿En qué categoría?": un aviso con un solo botón; la elección se hace en una hoja corta. */
+function askCategory(d) {
+  const kind = d.type === "ingreso" ? "ingreso" : "gasto";
+  toast(`¿En qué categoría va «${d.description}»?`, {
+    action: "Elegir", duration: 9000,
+    onAction: () => {
+      const cats = state.meta.categories.filter((c) => c.kind === kind && c.active);
+      openSheet({
+        title: `Categoría de «${d.description}»`,
+        html: cats.length
+          ? `<div class="list" style="margin-top:8px">${cats.map((c) => `<button class="row" data-cat="${esc(c.id)}"><span class="body"><span class="title">${esc(c.name)}</span></span></button>`).join("")}</div>`
+          : `<p class="muted" style="margin:8px 2px 0">Aún no tienes categorías de ${kind}s. Créalas en Ajustes.</p>`,
+        onMount: (body, close) => body.addEventListener("click", async (ev) => {
+          const b = ev.target.closest("[data-cat]");
+          if (!b || b.dataset.busy) return;
+          b.dataset.busy = "1";
+          try {
+            await api(`/api/movements/${d.id}/category`, { method: "POST", body: { category_id: b.dataset.cat } });
+            close(); await loadMeta(); dataChanged(); toast(`Categoría: ${b.querySelector(".title").textContent}`);
+          } catch (e) { delete b.dataset.busy; toastError(e); }
+        }),
+      });
+    },
+  });
+}
+
 // ---------- Captura rápida ----------
 export function openCapture(initial = "", { instant = false } = {}) {
   openSheet({
@@ -90,8 +116,14 @@ export function openCapture(initial = "", { instant = false } = {}) {
           close();
           const first = r.drafts[0];
           const label = r.drafts.length > 1 ? `${r.drafts.length} movimientos guardados`
-            : `${first.review.length ? "Guardado para revisar" : "Guardado"} · ${first.description} ${money(first.amount, first.currency)}`;
-          afterSave(r.undo_ids, label);
+            : `${first.review.some((r) => r !== "Sin categoría") ? "Guardado para revisar" : "Guardado"} · ${first.description} ${money(first.amount, first.currency)}`;
+          await afterSave(r.undo_ids, label);
+          // Un gasto o ingreso sin categoría: se pregunta con un toque, sin bloquear nada.
+          if (r.drafts.length === 1 && first.id && !first.category_id && (first.type === "gasto" || first.type === "ingreso")) askCategory(first);
+          else if (r.drafts.length > 1) {
+            const n = r.drafts.filter((d) => !d.category_id && (d.type === "gasto" || d.type === "ingreso")).length;
+            if (n) toast(`${n} sin categoría`, { action: "Revisar", onAction: () => import("./app.js").then((m) => m.navigate("/revisar")) });
+          }
         } catch (e) { toastError(e); busy = false; save.disabled = false; }
       };
 
@@ -198,6 +230,14 @@ export function openEditor(movement, preset = {}) {
       const f = $("form", body);
       const el = (n) => f.elements.namedItem(n);
       el("amount").value = SIGNED.has(s.type) && s.signed !== "" ? s.signed : s.amount;
+      // El monto mide lo que tiene escrito: así el signo de moneda queda pegado a la cifra y el conjunto, centrado.
+      const fitAmount = () => {
+        const a = el("amount"), v = a.value;
+        const digits = (v.match(/\d/g) ?? []).length; // cifras ocupan 1ch (tabulares); coma, punto y signo, bastante menos
+        a.style.width = `${Math.max(1, digits + (v.length - digits) * 0.5 + 0.1)}ch`;
+      };
+      fitAmount();
+      el("amount").addEventListener("input", fitAmount);
 
       const fillAccounts = () => {
         el("account_id").innerHTML = accountsFor(s.account_id).map((a) => opt(a.id, `${a.name} · ${a.currency}`, a.id === s.account_id)).join("");

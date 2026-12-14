@@ -7,14 +7,15 @@ import {
   withSecurityHeaders, type Env,
 } from "./lib";
 import {
-  capture, confirmMovement, createHandler, getMovement, listMovements, setVoided, updateHandler,
+  capture, confirmMovement, createHandler, getMovement, listMovements, setCategory, setVoided, updateHandler,
 } from "./movements";
 import {
-  contributeGoal, createFixed, createGoal, payFixed, plan, report, unpayFixed, updateFixed, updateGoal,
+  contributeGoal, createGoal, plan, report, updateGoal,
 } from "./reports";
 import { balancesQuery } from "./catalog";
 import { exportCsv } from "./export";
-import { createSubscription, listSubscriptions, updateSubscription } from "./subscriptions";
+import { createFixed, payFixed, unpayFixed, updateFixed, upcomingHandler } from "./fixed";
+import { pushKey, pushTest, remindersHandler, runReminders, subscribePush, unsubscribePush } from "./push";
 import { available, deletePasskey, listPasskeys, loginOptions, loginVerify, registerOptions, registerVerify } from "./passkeys";
 
 export type { Env };
@@ -30,6 +31,7 @@ const routes: [string, RegExp, Handler][] = [
   ["PUT", /^\/api\/movements\/([\w-]+)$/, (r, env, _u, [id]) => updateHandler(r, env, id)],
   ["POST", /^\/api\/movements\/([\w-]+)\/undo$/, (_r, env, _u, [id]) => setVoided(env, id, true)],
   ["POST", /^\/api\/movements\/([\w-]+)\/restore$/, (_r, env, _u, [id]) => setVoided(env, id, false)],
+  ["POST", /^\/api\/movements\/([\w-]+)\/category$/, (r, env, _u, [id]) => setCategory(r, env, id)],
   ["POST", /^\/api\/movements\/([\w-]+)\/confirm$/, (_r, env, _u, [id]) => confirmMovement(env, id)],
   ["GET", /^\/api\/balances$/, async (_r, env) => {
     const accounts = await balancesQuery(env);
@@ -57,9 +59,12 @@ const routes: [string, RegExp, Handler][] = [
   ["PATCH", /^\/api\/fixed\/([\w-]+)$/, (r, env, _u, [id]) => updateFixed(r, env, id)],
   ["POST", /^\/api\/fixed\/([\w-]+)\/pay$/, (r, env, _u, [id]) => payFixed(r, env, id)],
   ["DELETE", /^\/api\/fixed\/([\w-]+)\/pay$/, (_r, env, url, [id]) => unpayFixed(url, env, id)],
-  ["GET", /^\/api\/subscriptions$/, (_r, env) => listSubscriptions(env)],
-  ["POST", /^\/api\/subscriptions$/, (r, env) => createSubscription(r, env)],
-  ["PATCH", /^\/api\/subscriptions\/([\w-]+)$/, (r, env, _u, [id]) => updateSubscription(r, env, id)],
+  ["GET", /^\/api\/upcoming$/, (_r, env) => upcomingHandler(env)],
+  ["GET", /^\/api\/reminders$/, (_r, env) => remindersHandler(env)],
+  ["GET", /^\/api\/push\/key$/, (_r, env) => pushKey(env)],
+  ["POST", /^\/api\/push\/subscribe$/, (r, env) => subscribePush(r, env)],
+  ["POST", /^\/api\/push\/unsubscribe$/, (r, env) => unsubscribePush(r, env)],
+  ["POST", /^\/api\/push\/test$/, (_r, env) => pushTest(env)],
   ["POST", /^\/api\/goals$/, (r, env) => createGoal(r, env)],
   ["PATCH", /^\/api\/goals\/([\w-]+)$/, (r, env, _u, [id]) => updateGoal(r, env, id)],
   ["POST", /^\/api\/goals\/([\w-]+)\/contribute$/, (r, env, _u, [id]) => contributeGoal(r, env, id)],
@@ -75,6 +80,10 @@ export default {
     const path = url.pathname.replace(/\/+$/, "") || "/";
     if (!path.startsWith("/api/")) return env.ASSETS.fetch(req);
     return withSecurityHeaders(await api(req, env, url, path));
+  },
+  // Cron diario: avisa de los cobros de mañana y de hoy a los dispositivos suscritos.
+  async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(runReminders(env).catch((e) => console.error("reminders", e)));
   },
 } satisfies ExportedHandler<Env>;
 

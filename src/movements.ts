@@ -251,6 +251,22 @@ export async function confirmMovement(env: Env, id: string) {
   return json({ ok: true, message: "✅ Confirmado" });
 }
 
+/** Asigna la categoría a un gasto o ingreso ya guardado. Si lo único que lo tenía por revisar era "Sin categoría", queda confirmado. */
+export async function setCategory(req: Request, env: Env, id: string) {
+  const b = await body<{ category_id?: unknown }>(req);
+  if (typeof b.category_id !== "string" || !b.category_id) throw bad("Falta la categoría");
+  const m = await env.DB.prepare("SELECT type, status, review_reason FROM movements WHERE id = ? AND voided_at IS NULL")
+    .bind(id).first<{ type: string; status: string; review_reason: string | null }>();
+  if (!m) throw notFound("Movimiento no encontrado");
+  if (m.type !== "gasto" && m.type !== "ingreso") throw bad("Solo los gastos e ingresos tienen categoría");
+  const c = await env.DB.prepare("SELECT kind FROM categories WHERE id = ? AND active = 1").bind(b.category_id).first<{ kind: string }>();
+  if (!c) throw bad("Categoría inexistente");
+  if (c.kind !== m.type) throw bad(`Esa categoría es de ${c.kind}s: elige una de ${m.type}s`);
+  await env.DB.prepare("UPDATE movements SET category_id = ? WHERE id = ?").bind(b.category_id, id).run();
+  if (m.status === "por_revisar" && m.review_reason === "Sin categoría") await confirmMovement(env, id).catch(() => {});
+  return json({ ok: true, movement: await getMovement(env, id) });
+}
+
 // ---------- Captura en una línea (Atajo, app web, conectores) ----------
 
 const money = (n: number, ccy: string) => `${ccy === "EUR" ? "€" : ccy === "VES" ? "Bs " : "$"}${n.toFixed(2)}`;

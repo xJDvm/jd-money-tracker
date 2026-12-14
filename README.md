@@ -15,7 +15,7 @@ No framework, no bundler, no build step: a TypeScript Cloudflare Worker with a D
 - **Money as integer cents** in double-entry legs, so there are no floating-point errors. Movements are voided, never deleted, and every change can be undone.
 - **Review inbox:** anything the parser is unsure about (missing amount, category or exchange rate) is saved as "to review" instead of being guessed.
 - **Reports:** month over month, 12-month chart with a table view, spending by category, a configurable 50/30/20 rule, top expenses, people, and a CSV export.
-- **Plan:** monthly fixed expenses with one-tap payment, an emergency fund and savings goals.
+- **Plan:** fixed payments and subscriptions on one calendar (monthly or yearly, with or without a set amount). Mark one paid today or on another day, confirm the next charge date, and get a push reminder the day before and on the day. Also an emergency fund and savings goals.
 - **Passkeys (WebAuthn):** sign in with Face ID / Touch ID, with a password as a fallback. Brute-force limiter, session revocation, and strict CSP and security headers.
 - **PWA:** installable, network-first service worker (never caches the API), safe-area aware, keyboard shortcuts on desktop.
 - **Quick-capture API** (`POST /api/capture`) for an iOS Shortcut, a bot or an assistant, authenticated with a bearer token.
@@ -72,6 +72,14 @@ The free plan is more than enough for personal use (Workers, D1 and static asset
    ```bash
    npm run deploy
    ```
+6. Optional, payment reminders (Web Push): generate a key pair and store it as secrets. A daily cron (`triggers.crons` in `wrangler.jsonc`, 13:00 UTC by default) sends the reminders.
+   ```bash
+   node scripts/vapid.mjs
+   npx wrangler secret put VAPID_PUBLIC_KEY
+   npx wrangler secret put VAPID_PRIVATE_KEY
+   npx wrangler secret put VAPID_SUBJECT    # mailto:you@example.com
+   ```
+   Then turn them on per device in Settings → Notifications. On iPhone, add the app to the Home Screen first: iOS only allows web push for installed apps.
 
 Keeping your real values out of git: copy `wrangler.jsonc` to `wrangler.personal.jsonc` (git-ignored) and use `npm run deploy:personal`, `npm run dev:personal` and `npm run db:migrate:remote:personal`. Anything under `personal/` is also git-ignored.
 
@@ -106,6 +114,10 @@ Every route except `/api/health`, `/api/login`, `/api/session` and `/api/passkey
 | POST / PATCH | `/api/accounts`, `/api/categories`, `/api/people` | Catalogues |
 | POST | `/api/accounts/:id/reconcile` | Adjust to the real balance |
 | GET | `/api/reports?month=YYYY-MM` · `/api/plan` | Reports and planning |
+| POST / PATCH | `/api/fixed`, `/api/fixed/:id` | Fixed payments and subscriptions (`cycle`, `next_date`, `remind`) |
+| POST / DELETE | `/api/fixed/:id/pay` | Pay (`paid_on`, `next_date`, `amount`, `account_id`) or undo |
+| GET | `/api/upcoming` · `/api/reminders` | Next charges, and the text of today's reminder |
+| GET / POST | `/api/push/key` · `/subscribe` · `/unsubscribe` · `/test` | Web Push on this device |
 | GET | `/api/export.csv` | Full export |
 | POST | `/api/login` · `/api/logout` · `/api/sessions/revoke` | Session |
 | GET / POST / DELETE | `/api/passkeys` | Manage passkeys |

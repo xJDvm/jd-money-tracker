@@ -7,6 +7,10 @@ export interface Env {
   APP_PASSWORD: string;    // secreto: contraseña de la app web
   DEFAULT_ACCOUNT: string;
   TIMEZONE_OFFSET: string; // "-04:00"
+  // Notificaciones (opcionales): claves VAPID en base64url. Ver scripts/vapid.mjs.
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;  // "mailto:tu@correo" o la URL de la app
 }
 
 export class HttpError extends Error {

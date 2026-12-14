@@ -2,6 +2,7 @@
 import { api, confirmSheet, esc, GROUP_LABEL, guard, icon, letterAvatar, money, openSheet, toast, toastError, $, $$ } from "../ui.js";
 import { forgetLocalPasskey, hasLocalPasskey, methodName, prefetch, registerPasskey, supported } from "../passkey.js";
 import { loadMeta, state } from "../state.js";
+import { disablePush, enablePush, pushStatus, testPush } from "../push.js";
 
 const KIND = { efectivo: "Efectivo", banco: "Banco", exchange: "Exchange", billetera: "Billetera digital", por_cobrar: "Por cobrar", otra: "Otra" };
 const opt = (v, l, s) => `<option value="${esc(v)}"${s ? " selected" : ""}>${esc(l)}</option>`;
@@ -39,6 +40,10 @@ export async function render(root, { navigate }) {
         <button class="row" data-person="${esc(p.id)}">${letterAvatar(p.name)}
           <span class="body"><span class="title">${esc(p.name)}</span><span class="meta">${esc(p.aliases.filter((x) => x !== p.name.toLowerCase()).join(", ") || "Sin alias")} · ${esc(p.uses)} mov.</span></span></button>`).join("")}</div></div></details>
 
+    <details class="fold"><summary><span>Notificaciones</span><span class="fold-hint" data-pushhint>Avisos de cobros</span></summary><div class="fold-body">
+      <div class="list" data-push><div class="row"><span class="body"><span class="meta">Comprobando…</span></span></div></div>
+      <p class="hint" style="margin:8px 4px 0">Te aviso el día antes y el mismo día de cada pago fijo que tenga el recordatorio activado.</p></div></details>
+
     <details class="fold"><summary><span>Seguridad</span><span class="fold-hint">Contraseña y passkeys</span></summary><div class="fold-body">
       <div class="list" data-passkeys><div class="row"><span class="body"><span class="meta">Cargando…</span></span></div></div>
       <p class="hint" style="margin:8px 4px 0">${methodName() === "passkey" ? "Con un passkey entras sin escribir la contraseña" : `Con un passkey entras con ${esc(methodName())} en vez de la contraseña`}. Se guarda en tu llavero de iCloud; la contraseña sigue sirviendo de respaldo.</p>
@@ -57,6 +62,7 @@ export async function render(root, { navigate }) {
     </div>`;
 
   loadPasskeys(root);
+  loadPush(root);
 
   root.addEventListener("click", async (e) => {
     const t = e.target.closest("[data-revoke],[data-pk],[data-addpk],[data-acc],[data-addacc],[data-cat],[data-addcat],[data-person],[data-addperson],[data-logout],[data-shortcut]");
@@ -219,4 +225,34 @@ function shortcutSheet() {
       </ol>
       <p>El token es el secreto <code>CAPTURE_TOKEN</code> que configuraste en Cloudflare. Escribe igual que en la captura rápida: <i>"12.5 almuerzo efectivo"</i>.</p></div>`,
   });
+}
+
+// Avisos de cobros en este dispositivo.
+async function loadPush(root) {
+  const box = root.querySelector("[data-push]"), hint = root.querySelector("[data-pushhint]");
+  if (!box) return;
+  const st = await pushStatus().catch(() => ({ supported: false }));
+  const row = (title, meta, action, attr, tone = "") => `<div class="row"><span class="avatar">${icon("bell")}</span>
+    <span class="body"><span class="title">${esc(title)}</span><span class="meta">${esc(meta)}</span></span>
+    ${action ? `<button class="btn btn-sm ${tone}" ${attr}>${esc(action)}</button>` : ""}</div>`;
+  if (!st.supported) { box.innerHTML = row("No disponible", "Este navegador no admite notificaciones"); hint.textContent = "No disponible"; return; }
+  if (!st.server) { box.innerHTML = row("Sin configurar", "Faltan las claves VAPID en el servidor (ver README)"); hint.textContent = "Sin configurar"; return; }
+  if (st.install) { box.innerHTML = row("Añade la app a tu inicio", "En iPhone: Compartir → Agregar a inicio, y ábrela desde ahí"); hint.textContent = "Requiere instalar la app"; return; }
+  if (st.permission === "denied") { box.innerHTML = row("Bloqueadas", "Permítelas en los ajustes del navegador para este sitio"); hint.textContent = "Bloqueadas"; return; }
+  hint.textContent = st.on ? "Activadas" : "Desactivadas";
+  box.innerHTML = st.on
+    ? row("Activadas en este dispositivo", "Recibirás los avisos de cobros", "Probar", "data-pushtest") + row("Desactivar aquí", "Los demás dispositivos no cambian", "Desactivar", "data-pushoff", "btn-ghost")
+    : row("Avisos de cobros", "Actívalos para que te recuerde cada pago", "Activar", "data-pushon", "btn-accent");
+  box.onclick = async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    await guard(b, async () => {
+      try {
+        if ("pushon" in b.dataset) { await enablePush(); toast("Avisos activados"); }
+        if ("pushoff" in b.dataset) { await disablePush(); toast("Avisos desactivados en este dispositivo"); }
+        if ("pushtest" in b.dataset) { const r = await testPush(); toast(r.sent ? "Aviso de prueba enviado" : "No se pudo entregar el aviso"); }
+      } catch (ex) { toastError(ex); }
+    });
+    loadPush(root);
+  };
 }

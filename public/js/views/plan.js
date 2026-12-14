@@ -1,6 +1,25 @@
-// Planificación: gastos fijos del mes, regla de %, metas y fondo de emergencia.
-import { api, esc, guard, icon, money, monthLabel, openSheet, pct, shiftMonth, sinUsdNote, toast, toastError, $ } from "../ui.js";
-import { currentMonth, dataChanged, loadMeta, state } from "../state.js";
+// Plan: pagos fijos del mes (incluye suscripciones) con su calendario, metas, regla de % y fondo de emergencia.
+import { api, dateShort, dayChip, esc, guard, icon, inDays, money, monthLabel, openSheet, pct, shiftMonth, sinUsdNote, toast, toastError, $ } from "../ui.js";
+import { currentMonth, dataChanged, loadMeta, state, today } from "../state.js";
+import { fixedEditSheet, fixedStatus, paidFixedSheet, payFixedSheet } from "../fixed.js";
+
+/** Anillo de progreso (SVG): fracción pagada del mes. */
+function ring(frac) {
+  const r = 42, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, frac));
+  return `<svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+    <circle class="ring-track" cx="50" cy="50" r="${r}"/>
+    <circle class="ring-fill" cx="50" cy="50" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - f)}" style="--c:${c}"/></svg>`;
+}
+
+function fixedRow(f) {
+  const st = fixedStatus(f);
+  const meta = [f.cycle === "yearly" ? "Anual" : null, f.account, f.paid && f.paid_on ? `pagado ${dateShort(f.paid_on, today())}` : null].filter(Boolean).join(" · ");
+  return `<button class="row fx${f.paid ? " done" : ""}" data-fx="${esc(f.id)}">
+    ${dayChip(f.paid ? f.paid_on ?? f.due_date : f.due_date ?? f.pending_date)}
+    <span class="body"><span class="title">${esc(f.name)}</span><span class="meta">${esc(meta || (f.category ?? ""))}</span></span>
+    <span class="end"><span class="amt num">${f.paid && f.paid_usd != null ? money(f.paid_usd) : f.amount ? money(f.amount, f.currency) : '<span class="faint">Sin monto</span>'}</span><span class="pill ${st.tone}">${f.paid ? icon("check") : ""}${esc(st.label)}</span></span>
+  </button>`;
+}
 
 export async function render(root, { navigate }) {
   const url = new URL(location.href);
@@ -13,44 +32,53 @@ export async function render(root, { navigate }) {
     <header class="topbar"><h1>Plan</h1></header>
     <div class="subbar"><div class="month-nav"><button data-prev aria-label="Mes anterior">${icon("left")}</button><span>${esc(monthLabel(month))}</span>
       <button data-next aria-label="Mes siguiente">${icon("right")}</button></div></div>
-    <div data-body><div class="skeleton" style="height:300px"></div></div>`;
+    <div data-body><div class="skeleton" style="height:180px;border-radius:28px"></div><div class="skeleton" style="height:320px;margin-top:16px"></div></div>`;
   root.querySelector("[data-prev]").addEventListener("click", () => go(shiftMonth(month, -1)));
   root.querySelector("[data-next]").addEventListener("click", () => go(shiftMonth(month, 1)));
 
   const p = await api(`/api/plan?month=${month}`);
   const reload = () => window.dispatchEvent(new CustomEvent("data:changed"));
-  const activeFixed = p.fixed.filter((f) => f.active);
+  const live = p.fixed.filter((f) => f.active);
+  const inMonth = live.filter((f) => f.in_month).sort((a, b) => (a.paid - b.paid) || String(a.due_date).localeCompare(String(b.due_date)));
+  const later = live.filter((f) => !f.in_month).sort((a, b) => String(a.pending_date).localeCompare(String(b.pending_date)));
+  const paidN = inMonth.filter((f) => f.paid).length;
+  const frac = inMonth.length ? paidN / inMonth.length : 0;
+  const nextUp = inMonth.find((f) => !f.paid);
   const e = p.emergency;
 
   root.querySelector("[data-body]").innerHTML = `
-    <div class="section" style="margin-top:6px"><div class="section-head"><h2>Gastos fijos del mes</h2><button data-addfixed>＋ Agregar</button></div>
-      <div class="list">
-        ${activeFixed.length ? activeFixed.map((f) => `
-          <div class="row${f.paid ? " done" : ""}" style="cursor:default">
-            <button class="check press${f.paid ? " on" : ""}" data-pay="${esc(f.id)}" aria-pressed="${!!f.paid}" aria-label="Pagado: ${esc(f.name)}">${icon("check")}</button>
-            <button class="body" data-editfixed="${esc(f.id)}" style="border:0;background:none;text-align:left;cursor:pointer;padding:0">
-              <span class="title" style="display:block">${esc(f.name)}</span>
-              <span class="meta" style="display:block">${esc([f.category, f.account, f.day ? `día ${f.day}` : null, f.notes].filter(Boolean).join(" · "))}</span>
-            </button>
-            <span class="amt num">${money(f.amount, f.currency)}</span>
-          </div>`).join("") : `<div class="empty">Sin gastos fijos. Agrega pagos mensuales como alquiler o internet; las suscripciones tienen su propia sección.</div>`}
+    <section class="ring-card">
+      <div class="ring-wrap">${ring(frac)}<div class="ring-center"><b class="num">${paidN}<span>/${inMonth.length}</span></b><small>pagados</small></div></div>
+      <div class="ring-info">
+        <div class="eyebrow">Pagos fijos · ${esc(monthLabel(month))}</div>
+        <div class="big num">${money(p.fixed_paid)}</div>
+        <div class="of">pagado de <b class="num">${money(p.fixed_total)}</b></div>
+        <p>${!inMonth.length ? "Aún no tienes pagos fijos este mes." : nextUp ? `Próximo: <b>${esc(nextUp.name)}</b> ${esc(nextUp.status === "overdue" ? "· vencido" : inDays(nextUp.days_left))}` : "Todo pagado este mes. 🎉"}</p>
       </div>
-      ${activeFixed.length ? `<p class="hint" style="margin:8px 4px 0">Pagado ${money(p.fixed_paid)} de ${money(p.fixed_total)}. Al marcar uno como pagado, se registra el gasto solo.</p>` : ""}
-    </div>
+    </section>
 
-    <div class="section"><div class="section-head"><h2>Metas</h2><button data-addgoal>＋ Nueva meta</button></div>
-      <div class="grid-2">
+    <div class="section"><div class="section-head"><h2>Este mes</h2><button data-addfixed>${icon("plus")} Nuevo</button></div>
+      ${inMonth.length ? `<div class="list">${inMonth.map(fixedRow).join("")}</div>
+        <p class="hint" style="margin:10px 6px 0">Toca un pago para marcarlo: eliges cuándo lo pagaste y confirmas el próximo cobro.</p>` : `
+        <div class="card empty"><div class="big">${icon("calendar")}</div><b>Sin pagos fijos</b>
+          <p>Alquiler, internet, Netflix, iCloud… Lo que se repite cada mes o cada año, con aviso antes de cada cobro.</p>
+          <button class="btn btn-primary btn-sm" data-addfixed>${icon("plus")} Añadir el primero</button></div>`}
+    </div>
+    ${later.length ? `<div class="section"><div class="section-head"><h2>Más adelante</h2></div>
+      <div class="list">${later.map(fixedRow).join("")}</div></div>` : ""}
+
+    <div class="section"><div class="section-head"><h2>Metas</h2><button data-addgoal>${icon("plus")} Nueva</button></div>
+      <div class="goals">
         ${p.goals.filter((g) => g.active).map((g) => `
-          <div class="card">
-            <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline">
-              <b style="font-weight:650">${esc(g.emoji ? g.emoji + " " : "")}${esc(g.name)}</b>
-              <button class="btn btn-sm btn-ghost" data-editgoal="${esc(g.id)}">Editar</button>
-            </div>
-            <div class="num" style="margin-top:6px;font-size:22px;font-weight:650;letter-spacing:-0.02em">${money(g.saved)} <span class="faint" style="font-size:15px;font-weight:500">de ${money(g.target)}</span></div>
+          <div class="card goal">
+            <div class="goal-top"><span class="goal-emoji">${esc(g.emoji || "🎯")}</span>
+              <span class="goal-name"><b>${esc(g.name)}</b><small>${g.deadline ? `Hasta el ${esc(dateShort(g.deadline, today()))}` : "Sin fecha límite"}</small></span>
+              <button class="btn btn-icon" data-editgoal="${esc(g.id)}" aria-label="Editar ${esc(g.name)}">${icon("more")}</button></div>
+            <div class="goal-amt num">${money(g.saved)}<span> de ${money(g.target)}</span></div>
             <div class="progress"><div style="transform:scaleX(${Math.min(1, g.saved / g.target)})"></div></div>
-            <p class="hint">${g.remaining ? `Faltan ${money(g.remaining)}${g.monthly_needed ? ` · ${money(g.monthly_needed)}/mes hasta ${esc((g.deadline ?? "").split("-").reverse().join("/"))}` : ""}` : "¡Meta cumplida! 🎉"}</p>
-            <button class="btn btn-sm" data-contribute="${esc(g.id)}" style="margin-top:10px">Aportar</button>
-          </div>`).join("") || `<div class="card empty">Crea metas para viajes, regalos o tu fondo de emergencia.</div>`}
+            <div class="goal-foot"><span class="hint">${g.remaining ? `Faltan ${money(g.remaining)}${g.monthly_needed ? ` · ${money(g.monthly_needed)}/mes` : ""}` : "¡Meta cumplida! 🎉"}</span>
+              <button class="btn btn-sm" data-contribute="${esc(g.id)}">Aportar</button></div>
+          </div>`).join("") || `<div class="card empty"><div class="big">🎯</div><b>Sin metas todavía</b><p>Ahorra para un viaje, un regalo o tu fondo de emergencia.</p><button class="btn btn-sm" data-addgoal>${icon("plus")} Crear una meta</button></div>`}
       </div>
     </div>
 
@@ -76,27 +104,11 @@ export async function render(root, { navigate }) {
   body.addEventListener("click", async (ev) => {
     const t = ev.target.closest("button");
     if (!t) return;
-    if (t.dataset.pay) {
-      // Un doble toque no debe registrar el pago dos veces: el botón queda bloqueado hasta que la vista se refresca.
-      if (t.dataset.busy) return;
-      t.dataset.busy = "1"; t.setAttribute("aria-busy", "true");
-      const f = p.fixed.find((x) => x.id === t.dataset.pay);
-      try {
-        if (f.paid) {
-          t.classList.remove("on");
-          await api(`/api/fixed/${f.id}/pay?month=${month}`, { method: "DELETE" });
-          toast(`${f.name} desmarcado`);
-        } else {
-          t.classList.add("on");
-          const r = await api(`/api/fixed/${f.id}/pay`, { method: "POST", body: { month } });
-          toast(r.message, { action: "Deshacer", onAction: async () => {
-            try { await api(`/api/fixed/${f.id}/pay?month=${month}`, { method: "DELETE" }); await loadMeta(); reload(); } catch (e) { toastError(e); }
-          } });
-        }
-        await loadMeta(); reload();
-      } catch (e) { toastError(e); reload(); }
+    if (t.dataset.fx) {
+      const f = p.fixed.find((x) => x.id === t.dataset.fx);
+      if (f) f.paid ? paidFixedSheet(f, month) : payFixedSheet(f, month);
     }
-    if (t.dataset.editfixed || "addfixed" in t.dataset) fixedSheet(p.fixed.find((x) => x.id === t.dataset.editfixed), reload);
+    if ("addfixed" in t.dataset) fixedEditSheet(null);
     if ("targets" in t.dataset) targetsSheet(p.targets, reload);
     if (t.dataset.editgoal || "addgoal" in t.dataset) goalSheet(p.goals.find((g) => g.id === t.dataset.editgoal), reload);
     if (t.dataset.contribute) contributeSheet(p.goals.find((g) => g.id === t.dataset.contribute), reload);
@@ -105,40 +117,6 @@ export async function render(root, { navigate }) {
 
 const opt = (v, l, s) => `<option value="${esc(v)}"${s ? " selected" : ""}>${esc(l)}</option>`;
 const num = (v) => (v === "" ? null : Number(String(v).replace(",", ".")));
-
-function fixedSheet(f, reload) {
-  const meta = state.meta;
-  openSheet({
-    title: f ? "Editar gasto fijo" : "Nuevo gasto fijo",
-    html: `<form novalidate>
-      <label class="field"><span>Nombre</span><input class="input" name="name" value="${esc(f?.name ?? "")}" placeholder="Netflix"></label>
-      <div class="row-2"><label class="field"><span>Monto (USD)</span><input class="input num" name="amount" inputmode="decimal" value="${esc(f?.amount ?? "")}"></label>
-        <label class="field"><span>Día del mes</span><input class="input num" name="day" inputmode="numeric" value="${esc(f?.day ?? "")}" placeholder="Opcional"></label></div>
-      <div class="row-2"><label class="field"><span>Cuenta</span><select class="input" name="account_id">${meta.accounts.filter((a) => a.active).map((a) => opt(a.id, a.name, a.id === (f?.account_id ?? meta.default_account))).join("")}</select></label>
-        <label class="field"><span>Categoría</span><select class="input" name="category_id">${opt("", "Sin categoría", !f?.category_id)}${meta.categories.filter((c) => c.kind === "gasto" && c.active).map((c) => opt(c.id, c.name, c.id === f?.category_id)).join("")}</select></label></div>
-      <label class="field"><span>Nota</span><input class="input" name="notes" value="${esc(f?.notes ?? "")}" placeholder="Se paga en bolívares…"></label>
-      <p class="err" data-err></p>
-      <div class="sheet-actions">${f ? `<button type="button" class="btn btn-danger" data-archive>Quitar</button>` : ""}<button class="btn btn-primary" type="submit">Guardar</button></div></form>`,
-    onMount: (body, close) => {
-      const form = $("form", body), el = (n) => form.elements.namedItem(n);
-      form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const payload = { name: el("name").value, amount: num(el("amount").value), day: num(el("day").value), account_id: el("account_id").value, category_id: el("category_id").value || null, notes: el("notes").value || null };
-        await guard(e.submitter ?? $("button[type=submit]", form), async () => {
-          try {
-            await api(f ? `/api/fixed/${f.id}` : "/api/fixed", { method: f ? "PATCH" : "POST", body: payload });
-            close(); reload();
-          } catch (ex) { $("[data-err]", body).textContent = ex.message; }
-        });
-      });
-      const archive = $("[data-archive]", body);
-      archive?.addEventListener("click", () => guard(archive, async () => {
-        try { await api(`/api/fixed/${f.id}`, { method: "PATCH", body: { active: false } }); close(); reload(); toast(`${f.name} quitado`); }
-        catch (ex) { $("[data-err]", body).textContent = ex.message; }
-      }));
-    },
-  });
-}
 
 function targetsSheet(t, reload) {
   openSheet({

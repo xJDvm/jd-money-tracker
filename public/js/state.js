@@ -43,9 +43,10 @@ export function movementRow(m) {
   const amt = displayAmount(m);
   const accs = m.legs.map((l) => account(l.account_id)?.name ?? l.account_id);
   const where = m.legs.length > 1 ? `${accs[0]} → ${accs[1]}` : accs[0];
+  const lead = m.type !== "gasto" && m.type !== "ingreso" ? TYPE_LABEL[m.type] : m.category;
   const metaParts = [
-    m.type !== "gasto" && m.type !== "ingreso" ? TYPE_LABEL[m.type] : m.category,
-    m.person, where,
+    lead && lead.toLowerCase() === String(m.description).trim().toLowerCase() ? null : lead, // no repetir lo que ya dice el título
+    m.person, String(m.description).trim() === where ? null : where, // el trayecto tampoco se repite si ya es el título
   ].filter(Boolean);
   const usd = m.legs[0] && m.legs[0].currency !== "USD" && m.legs[0].currency !== "USDT" && m.legs[0].amount_usd !== null
     ? `<small>${money(Math.abs(m.legs[0].amount_usd), "USD")}</small>` : "";
