@@ -11,12 +11,13 @@ const ROUTES = [
   { re: /^\/cuentas\/([\w-]+)$/, view: "movements", mode: "account", keys: ["id"], nav: "/" },
   { re: /^\/reportes$/, view: "reports", nav: "/reportes" },
   { re: /^\/plan$/, view: "plan", nav: "/plan" },
-  { re: /^\/suscripciones$/, view: "subscriptions", nav: "/suscripciones" },
   { re: /^\/ajustes$/, view: "settings", nav: "/ajustes" },
 ];
-const TITLES = { home: "Inicio", movements: "Movimientos", reports: "Reportes", plan: "Plan", subscriptions: "Suscripciones", settings: "Ajustes" };
+const TITLES = { home: "Inicio", movements: "Movimientos", reports: "Reportes", plan: "Plan", settings: "Ajustes" };
+// Rutas antiguas que ahora viven en otra pantalla.
+const MOVED = { "/suscripciones": "/plan" };
 const NAV = [
-  ["/", "Inicio", "home"], ["/movimientos", "Movimientos", "list"], ["/reportes", "Reportes", "chart"], ["/plan", "Plan", "target"], ["/suscripciones", "Suscripciones", "repeat"], ["/ajustes", "Ajustes", "gear"],
+  ["/", "Inicio", "home"], ["/movimientos", "Movimientos", "list"], ["/reportes", "Reportes", "chart"], ["/plan", "Plan", "target"], ["/ajustes", "Ajustes", "gear"],
 ];
 
 const app = document.getElementById("app");
@@ -77,8 +78,8 @@ function shell() {
   app.className = "app";
   app.innerHTML = `
     <nav class="sidebar" aria-label="Principal">
-      <div class="brand"><span class="brand-mark">${icon("wallet")}</span> Money Tracker</div>
-      <button class="btn btn-primary add-btn press" data-add>${icon("plus")} Registrar movimiento</button>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Money Tracker</span></div>
+      <button class="btn btn-primary add-btn press" data-add aria-keyshortcuts="n">${icon("plus")} Registrar movimiento <kbd>N</kbd></button>
       ${NAV.map(([href, label, ic]) => `<a class="nav-link" href="${href}" data-link>${icon(ic)} ${label}<span class="nav-dot" data-dot="${href}"></span></a>`).join("")}
     </nav>
     <main class="main" id="view" tabindex="-1"></main>
@@ -141,6 +142,7 @@ function focusKey(root) {
 
 async function render({ scroll = "top", soft = false } = {}) {
   if (!booted) return;
+  if (MOVED[location.pathname]) history.replaceState(null, "", MOVED[location.pathname]);
   const route = match(location.pathname);
   const seq = ++renderSeq;
   const root = $("#view");
@@ -216,6 +218,17 @@ window.addEventListener("popstate", () => render({ scroll: "top" }));
 window.addEventListener("data:changed", () => render({ soft: true, scroll: "keep" }));
 window.addEventListener("meta:updated", updateBadges);
 window.addEventListener("auth:required", () => { if (booted) showLogin(); });
+
+// Aviso de conexión: sin red, lo que se ve puede estar desactualizado y nada nuevo se guardará.
+const offlineBar = Object.assign(document.createElement("div"), { className: "offline hidden", role: "status", textContent: "Sin conexión: lo que ves puede estar desactualizado y no se guardará nada." });
+document.body.appendChild(offlineBar);
+const syncOnline = () => offlineBar.classList.toggle("hidden", navigator.onLine);
+window.addEventListener("offline", syncOnline);
+window.addEventListener("online", async () => {
+  syncOnline();
+  if (booted) { try { await loadMeta(); render({ soft: true, scroll: "keep" }); toast("De nuevo en línea"); } catch {} }
+});
+syncOnline();
 
 // Atajo de teclado: "n" o "/" abre la captura rápida, sin animación (las acciones de teclado son instantáneas).
 document.addEventListener("keydown", (e) => {

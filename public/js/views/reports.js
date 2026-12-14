@@ -29,6 +29,17 @@ export async function render(root, { navigate }) {
   const amount = (list, cls = "") => list.map((c) => `
     <a class="hbar" href="${esc(catLink(c))}" data-link><span class="n">${esc(c.name)}<span class="sub">${esc(c.n)}</span></span><span class="v num ${cls}">${money(c.usd)}</span></a>`).join("");
 
+  const blank = !t.ingresos && !t.gastos && !r.categories.gasto.length && !r.categories.ingreso.length && !r.exchange.count;
+  if (blank) {
+    const hasHistory = r.series.some((s) => Object.values(s).some((v) => typeof v === "number" && v > 0));
+    root.querySelector("[data-body]").innerHTML = `
+      <div class="card empty"><div class="big">📊</div>Sin movimientos en ${esc(monthLabel(month))}.<br>
+        ${month === currentMonth() ? `<button class="btn btn-sm" data-add style="margin-top:12px">${icon("plus")} Registrar el primero</button>` : `<a class="inline-link" href="/reportes?month=${currentMonth()}" data-link>Ir al mes actual</a>`}</div>
+      ${hasHistory ? `<div class="section"><div class="section-head"><h2>Últimos 12 meses</h2></div><div class="card" data-chart></div></div>` : ""}`;
+    const c = root.querySelector("[data-chart]");
+    if (c) monthlyBars(c, r.series, { selected: month, onSelect: go });
+    return;
+  }
   root.querySelector("[data-body]").innerHTML = `
     <div class="card"><div class="stats">
       <div class="stat"><div class="k">Ingresos</div><div class="v num pos">${money(t.ingresos)}</div><div class="d">${vs(t.ingresos, p.ingresos)}</div></div>

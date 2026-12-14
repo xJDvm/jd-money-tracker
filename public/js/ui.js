@@ -7,12 +7,20 @@ export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 // ---------- API ----------
 export class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
 export async function api(path, { method = "GET", body } = {}) {
-  const res = await fetch(path, {
-    method,
-    headers: body !== undefined ? { "content-type": "application/json" } : {},
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-    credentials: "same-origin",
-  });
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body !== undefined ? { "content-type": "application/json" } : {},
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      credentials: "same-origin",
+    });
+  } catch {
+    // Sin red (o el servidor no responde): decir qué pasó y qué hacer, no "Failed to fetch".
+    throw new ApiError(0, navigator.onLine === false
+      ? "Sin conexión. No se guardó nada: inténtalo de nuevo cuando vuelvas a tener internet."
+      : "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.");
+  }
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && path !== "/api/login") window.dispatchEvent(new CustomEvent("auth:required"));
   if (!res.ok || data.ok === false) throw new ApiError(res.status, data.error || `Error ${res.status}`);
@@ -69,6 +77,26 @@ export const hueOf = (name) => {
 /** Avatar de letra con el matiz del nombre. */
 export const letterAvatar = (name) => `<span class="avatar tint" style="--h:${hueOf(name)}">${esc(String(name ?? "?").trim().charAt(0).toUpperCase() || "?")}</span>`;
 export const timeOf = (iso) => (iso.length > 10 ? iso.slice(11, 16) : "");
+/** "22 dic" (con el año si no es el actual). */
+export function dateShort(iso, today = new Date().toISOString().slice(0, 10)) {
+  if (!iso) return "";
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return `${d} ${MONTHS[m - 1].slice(0, 3)}${String(y) !== today.slice(0, 4) ? ` ${y}` : ""}`;
+}
+/** "22 de enero" (con el año si no es el actual). */
+export function dateLong(iso, today = new Date().toISOString().slice(0, 10)) {
+  if (!iso) return "";
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return `${d} de ${MONTHS[m - 1]}${String(y) !== today.slice(0, 4) ? ` de ${y}` : ""}`;
+}
+/** Días que faltan en palabras: "hoy", "mañana", "en 5 días", "hace 2 días". */
+export const inDays = (n) => (n === null || n === undefined ? "" : n === 0 ? "hoy" : n === 1 ? "mañana" : n === -1 ? "ayer" : n > 0 ? `en ${n} días` : `hace ${-n} días`);
+/** Partes de un día para la "ficha" de fecha: número y mes corto. */
+export const dayChip = (iso) => {
+  if (!iso) return `<span class="datechip"><b>—</b><i></i></span>`;
+  const [, m, d] = iso.split("-").map(Number);
+  return `<span class="datechip"><b>${d}</b><i>${MONTHS[m - 1].slice(0, 3)}</i></span>`;
+};
 
 export const TYPE_LABEL = { gasto: "Gasto", ingreso: "Ingreso", transferencia: "Entre mis cuentas", cambio_p2p: "Cambio con persona", ajuste: "Ajuste", saldo_inicial: "Saldo inicial", prestamo: "Préstamo" };
 export const GROUP_LABEL = { necesidad: "Necesidad", deseo: "Deseo", ahorro_inversion: "Ahorro e inversión" };
@@ -101,6 +129,11 @@ const P = {
   edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   faceid: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9v1M15 9v1M12 9v4h-1M9 16a4.5 4.5 0 0 0 6 0"/>',
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  bell: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+  calendar: '<rect x="3" y="4.5" width="18" height="17" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
 };
 export const icon = (name, cls = "") =>
   `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] ?? ""}</svg>`;

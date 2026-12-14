@@ -293,6 +293,23 @@ describe("captura rápida", () => {
     await assertBalances("captura atajo");
   });
 
+  test("el contador de revisar coincide con la lista: los archivados no cuentan", async () => {
+    const reviewList = async () => (await api.get("/api/movements?status=por_revisar&limit=200")).body.items.length;
+    const count = async () => (await api.get("/api/meta")).body.review_count;
+    assert.equal(await count(), await reviewList());
+    const r = await api.post("/api/movements", movement({ description: "archivado pendiente", account_id: "standby", status: "por_revisar", review_reason: "Sin categoría", occurred_at: "2026-08-05" }));
+    assert.equal(r.status, 201, r.text);
+    const id = r.body.movement.id;
+    move("standby", -10);
+    const before = await count();
+    assert.equal(before, await reviewList());
+    const put = await api.put(`/api/movements/${id}`, movement({ description: "archivado pendiente", account_id: "standby", status: "por_revisar", review_reason: "Sin categoría", occurred_at: "2026-08-05", archived: true }));
+    assert.equal(put.status, 200, put.text);
+    assert.equal(await count(), before - 1);
+    assert.equal(await count(), await reviewList());
+    await assertBalances("archivar no cambia saldos");
+  });
+
   test("varios gastos con +, transferencia y cambio con comisión", async () => {
     const multi = await api.post("/api/capture", { text: "5 pan + 3 agua efectivo" });
     assert.equal(multi.body.drafts.length, 2);
@@ -525,29 +542,105 @@ describe("consultas", () => {
   });
 });
 
-// ---------- suscripciones ----------
-describe("suscripciones", () => {
-  test("crear, listar con próxima fecha, editar y quitar", async () => {
-    assert.equal((await api.post("/api/subscriptions", { name: "X" })).status, 400);
-    assert.equal((await api.post("/api/subscriptions", { name: "X", next_date: "2026-02-31" })).status, 400);
-    assert.equal((await api.post("/api/subscriptions", { name: "X", next_date: "2030-01-10", cycle: "weekly" })).status, 400);
-    assert.equal((await api.post("/api/subscriptions", { name: "X", next_date: "2030-01-10", amount: -3 })).status, 400);
-    const a = await api.post("/api/subscriptions", { name: "Proton VPN", next_date: "2030-01-10", amount: 5 });
-    assert.equal(a.status, 201, a.text);
-    const b = await api.post("/api/subscriptions", { name: "Sin monto", next_date: "2020-01-01" });
-    assert.equal(b.status, 201, b.text);
-    const list = (await api.get("/api/subscriptions")).body;
-    const pv = list.items.find((s: any) => s.id === a.body.id);
-    assert.equal(pv.next_date, "2030-01-10");
-    assert.ok(pv.days_left > 0);
-    const old = list.items.find((s: any) => s.id === b.body.id);
-    assert.ok(old.next_date >= list.today, "una fecha pasada se renueva sola");
-    assert.equal(list.monthly_usd, 5);
-    assert.equal(list.uncounted, 1);
-    assert.equal((await api.patch(`/api/subscriptions/${a.body.id}`, { amount: 12, cycle: "yearly" })).status, 200);
-    assert.equal((await api.get("/api/subscriptions")).body.monthly_usd, 1);
-    assert.equal((await api.patch(`/api/subscriptions/${a.body.id}`, { active: false })).status, 200);
-    assert.equal((await api.get("/api/subscriptions")).body.monthly_usd, 0);
-    assert.equal((await api.patch("/api/subscriptions/nada", { name: "Y" })).status, 404);
+// ---------- calendario de cobros (fijos que antes eran suscripciones) ----------
+describe("calendario de cobros", () => {
+  // "Hoy" del servidor (TIMEZONE_OFFSET -04:00).
+  const today = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10);
+  const month = today.slice(0, 7);
+  const addDays = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  const nextMonthSameDay = (d: string) => {
+    const [y, m, day] = d.split("-").map(Number);
+    const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(y, m, Math.min(day, last))).toISOString().slice(0, 10);
+  };
+  const item = async (id: string) => (await api.get(`/api/plan?month=${month}`)).body.fixed.find((f: any) => f.id === id);
+
+  test("sin monto: se crea, sale en próximos cobros y pide el monto al pagar", async () => {
+    assert.equal((await api.post("/api/fixed", { name: "X", next_date: "2026-02-31" })).status, 400);
+    assert.equal((await api.post("/api/fixed", { name: "X", cycle: "weekly" })).status, 400);
+    const due = addDays(today, 1);
+    const r = await api.post("/api/fixed", { name: "Proton VPN", next_date: due, account_id: "efectivo" });
+    assert.equal(r.status, 201, r.text);
+    const id = r.body.id;
+    const up = (await api.get("/api/upcoming")).body.items.find((f: any) => f.id === id);
+    assert.equal(up.pending_date, due);
+    assert.equal(up.days_left, 1);
+    const noAmount = await api.post(`/api/fixed/${id}/pay`, { month: due.slice(0, 7) });
+    assert.equal(noAmount.status, 400);
+    assert.match(noAmount.body.error, /cuánto/);
+    const rem = (await api.get("/api/reminders")).body;
+    assert.match(rem.title, /Proton VPN se cobra mañana|cobros cerca/);
+    await api.patch(`/api/fixed/${id}`, { active: false }); // no afecta a las demás pruebas
+  });
+
+  test("pagar otro día y confirmar el próximo cobro (mismo día del mes siguiente)", async () => {
+    const r = await api.post("/api/fixed", { name: "Claude", amount: 20, next_date: today, account_id: "efectivo" });
+    const id = r.body.id;
+    assert.equal((await item(id)).status, "today");
+    assert.equal((await api.post(`/api/fixed/${id}/pay`, { month, paid_on: addDays(today, 2) })).status, 400, "no se paga en el futuro");
+    const yesterday = addDays(today, -1);
+    const pay = await api.post(`/api/fixed/${id}/pay`, { month, paid_on: yesterday });
+    assert.equal(pay.status, 200, pay.text);
+    move("efectivo", -20);
+    assert.equal(pay.body.next_date, nextMonthSameDay(today));
+    const m = (await api.get(`/api/movements/${pay.body.movement_id}`)).body.movement;
+    assert.equal(m.occurred_at.slice(0, 10), yesterday);
+    const f = await item(id);
+    assert.equal(f.paid, true);
+    assert.equal(f.paid_on, yesterday);
+    assert.equal(f.pending_date, nextMonthSameDay(today));
+    await assertBalances("pago con fecha");
+    // Deshacer devuelve el cobro a hoy.
+    assert.equal((await api.del(`/api/fixed/${id}/pay?month=${month}`)).status, 200);
+    move("efectivo", 20);
+    assert.equal((await item(id)).pending_date, today);
+    // Otra fecha para el próximo cobro.
+    assert.equal((await api.post(`/api/fixed/${id}/pay`, { month, next_date: today })).status, 400, "debe ser posterior");
+    const custom = addDays(today, 40);
+    const p2 = await api.post(`/api/fixed/${id}/pay`, { month, next_date: custom });
+    assert.equal(p2.status, 200, p2.text);
+    move("efectivo", -20);
+    assert.equal((await item(id)).pending_date, custom);
+    await assertBalances("pago con próximo cobro a medida");
+    await api.patch(`/api/fixed/${id}`, { active: false });
+  });
+
+  test("anual: solo cae en su mes", async () => {
+    const r = await api.post("/api/fixed", { name: "iCloud", amount: 30, cycle: "yearly", next_date: "2031-01-11" });
+    assert.equal(r.status, 201, r.text);
+    const id = r.body.id;
+    const jan = (await api.get("/api/plan?month=2031-01")).body.fixed.find((f: any) => f.id === id);
+    const feb = (await api.get("/api/plan?month=2031-02")).body.fixed.find((f: any) => f.id === id);
+    assert.equal(jan.in_month, true);
+    assert.equal(jan.due_date, "2031-01-11");
+    assert.equal(feb.in_month, false);
+    await api.patch(`/api/fixed/${id}`, { active: false });
+  });
+
+  test("avisos: sin claves VAPID la API lo dice", async () => {
+    assert.equal((await api.get("/api/push/key")).body.key, null);
+    const r = await api.post("/api/push/subscribe", { endpoint: "https://fcm.googleapis.com/fcm/send/x", keys: { p256dh: "a", auth: "b" } });
+    assert.equal(r.status, 503);
+  });
+});
+
+// ---------- categoría tras guardar ----------
+describe("categoría tras guardar", () => {
+  test("un gasto sin categoría se categoriza y deja de estar por revisar", async () => {
+    const r = await api.post("/api/capture", { text: "7 zzzunico efectivo" });
+    assert.equal(r.status, 200, r.text);
+    const d = r.body.drafts[0];
+    assert.equal(d.category_id, null);
+    assert.equal((await api.get(`/api/movements/${d.id}`)).body.movement.status, "por_revisar");
+    assert.equal((await api.post(`/api/movements/${d.id}/category`, {})).status, 400);
+    assert.equal((await api.post(`/api/movements/${d.id}/category`, { category_id: "nada" })).status, 400);
+    const wrong = await api.post(`/api/movements/${d.id}/category`, { category_id: cats.sueldo });
+    assert.equal(wrong.status, 400, "una categoría de ingreso no sirve para un gasto");
+    const ok = await api.post(`/api/movements/${d.id}/category`, { category_id: cats.ocio });
+    assert.equal(ok.status, 200, ok.text);
+    assert.equal(ok.body.movement.category_id, cats.ocio);
+    assert.equal(ok.body.movement.status, "confirmado");
+    assert.equal((await api.post("/api/movements/nada/category", { category_id: cats.ocio })).status, 404);
+    await api.post(`/api/movements/${d.id}/undo`); // no altera los saldos de las demás pruebas
   });
 });

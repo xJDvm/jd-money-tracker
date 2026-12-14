@@ -37,7 +37,8 @@ export async function meta(env: Env) {
        LEFT JOIN movements m ON m.person_id = p.id AND m.voided_at IS NULL GROUP BY p.id ORDER BY uses DESC, p.name`,
     ).all<{ id: string; name: string; aliases: string; uses: number }>(),
     env.DB.prepare("SELECT key, value FROM settings WHERE key <> 'session_version'").all<{ key: string; value: string }>(),
-    env.DB.prepare("SELECT COUNT(*) AS n FROM movements WHERE status = 'por_revisar' AND voided_at IS NULL").first<{ n: number }>(),
+    // Mismo criterio que la lista de /revisar: los archivados no cuentan como pendientes.
+    env.DB.prepare("SELECT COUNT(*) AS n FROM movements WHERE status = 'por_revisar' AND voided_at IS NULL AND archived = 0").first<{ n: number }>(),
   ]);
   return json({
     ok: true,
