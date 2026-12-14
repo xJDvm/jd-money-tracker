@@ -1,5 +1,5 @@
 // Estado compartido: metadatos (cuentas, categorías, personas) y bus de cambios.
-import { api, dayLabel, esc, icon, money, timeOf, TYPE_LABEL } from "./ui.js";
+import { api, dayLabel, esc, icon, letterAvatar, money, timeOf, TYPE_LABEL } from "./ui.js";
 
 export const state = { meta: null };
 
@@ -36,7 +36,7 @@ function avatar(m) {
   if (m.type === "ajuste") return `<span class="avatar">${icon("scale")}</span>`;
   if (m.type === "ingreso" || m.type === "saldo_inicial" || m.type === "prestamo") return `<span class="avatar in">${icon("arrowDown")}</span>`;
   const name = m.category ?? m.description;
-  return `<span class="avatar">${esc((name || "?").trim().charAt(0).toUpperCase())}</span>`;
+  return letterAvatar(name || "?");
 }
 
 export function movementRow(m) {

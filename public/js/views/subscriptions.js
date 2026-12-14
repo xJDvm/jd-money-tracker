@@ -1,5 +1,5 @@
 // Suscripciones: qué se renueva, cuándo y cuánto cuesta al mes. Lo próximo primero.
-import { api, esc, guard, icon, money, openSheet, toast, toastError, $ } from "../ui.js";
+import { api, esc, guard, icon, letterAvatar, money, openSheet, toast, toastError, $ } from "../ui.js";
 import { state } from "../state.js";
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -34,7 +34,7 @@ export async function render(root) {
       <div class="list">
         ${live.map((s) => `
           <button class="row" data-edit="${esc(s.id)}">
-            <span class="avatar">${esc(s.name.trim().charAt(0).toUpperCase())}</span>
+            ${letterAvatar(s.name)}
             <span class="body"><span class="title">${esc(s.name)}</span>
               <span class="meta">${s.cycle === "yearly" ? "Cada año" : "Cada mes"} · ${short(s.next_date)}</span></span>
             <span class="amt num">${s.amount ? money(s.amount, s.currency) : '<span class="faint">Sin monto</span>'}

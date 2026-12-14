@@ -1,5 +1,5 @@
 // Inicio: cuánto tengo, mis cuentas, cómo va el mes y los últimos movimientos. Registrar está siempre en el botón +.
-import { api, esc, icon, money, moneyHero, monthLabel, sinUsdNote } from "../ui.js";
+import { api, esc, icon, letterAvatar, money, moneyHero, monthLabel, sinUsdNote } from "../ui.js";
 import { currentMonth, groupedList, state } from "../state.js";
 
 export async function render(root, { navigate }) {
@@ -76,7 +76,7 @@ export async function render(root, { navigate }) {
     box.hidden = false;
     box.innerHTML = `<div class="section-head"><h2>Próximos cobros</h2><a href="/suscripciones" data-link>Ver todas</a></div>
       <a class="list sub-peek" href="/suscripciones" data-link>
-        ${soon.map((s) => `<span class="row" style="cursor:pointer"><span class="avatar">${esc(s.name.trim().charAt(0).toUpperCase())}</span>
+        ${soon.map((s) => `<span class="row" style="cursor:pointer">${letterAvatar(s.name)}
           <span class="body"><span class="title">${esc(s.name)}</span></span>
           <span class="amt when${s.days_left <= 7 ? " soon" : ""}">${when(s.days_left)}</span></span>`).join("")}
       </a>`;
