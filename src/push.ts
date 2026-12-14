@@ -16,7 +16,7 @@ const b64u = {
 const configured = (env: Env) => !!(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
 
 /** JWT de VAPID (ES256) para el origen del servicio de push. */
-export async function vapidJwt(env: Env, endpoint: string, now = Math.floor(Date.now() / 1000)) {
+export async function vapidJwt(env: Env, endpoint: string, now = Math.floor(Date.now() / 1000), site: string | null = null) {
   const pub = b64u.dec(env.VAPID_PUBLIC_KEY!);
   if (pub.length !== 65 || pub[0] !== 4) throw new Error("VAPID_PUBLIC_KEY inválida");
   const key = await crypto.subtle.importKey(
@@ -26,7 +26,7 @@ export async function vapidJwt(env: Env, endpoint: string, now = Math.floor(Date
   );
   const enc = (o: unknown) => b64u.enc(new TextEncoder().encode(JSON.stringify(o)));
   const unsigned = `${enc({ typ: "JWT", alg: "ES256" })}.${enc({
-    aud: new URL(endpoint).origin, exp: now + 12 * 3600, sub: env.VAPID_SUBJECT || "mailto:avisos@money-tracker.invalid",
+    aud: new URL(endpoint).origin, exp: now + 12 * 3600, sub: env.VAPID_SUBJECT || site || "mailto:avisos@money-tracker.invalid",
   })}`;
   // WebCrypto devuelve la firma en formato r||s (IEEE P1363), que es justo lo que pide JWS.
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(unsigned));
@@ -35,13 +35,16 @@ export async function vapidJwt(env: Env, endpoint: string, now = Math.floor(Date
 
 /** Envía un aviso vacío a cada dispositivo; borra los que el servicio da por caducados. */
 async function sendAll(env: Env) {
-  const { results } = await env.DB.prepare("SELECT endpoint FROM push_subscriptions").all<{ endpoint: string }>();
+  const [{ results }, site] = await Promise.all([
+    env.DB.prepare("SELECT endpoint FROM push_subscriptions").all<{ endpoint: string }>(),
+    env.DB.prepare("SELECT value FROM settings WHERE key = 'push_site'").first<string>("value"),
+  ]);
   let sent = 0;
   await Promise.all(results.map(async ({ endpoint }) => {
     try {
       const res = await fetch(endpoint, {
         method: "POST",
-        headers: { TTL: "43200", Urgency: "normal", Authorization: `vapid t=${await vapidJwt(env, endpoint)}, k=${env.VAPID_PUBLIC_KEY}` },
+        headers: { TTL: "43200", Urgency: "normal", Authorization: `vapid t=${await vapidJwt(env, endpoint, undefined, site)}, k=${env.VAPID_PUBLIC_KEY}` },
       });
       if (res.status === 404 || res.status === 410) await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(endpoint).run();
       else if (res.ok) sent++;
@@ -64,10 +67,15 @@ export async function subscribePush(req: Request, env: Env) {
   if (url.protocol !== "https:" || !PUSH_HOSTS.some((re) => re.test(url.hostname))) throw bad("Servicio de notificaciones no admitido");
   const { p256dh, auth } = b.keys ?? {};
   if (typeof p256dh !== "string" || typeof auth !== "string" || p256dh.length > 200 || auth.length > 100) throw bad("Suscripción inválida");
-  await env.DB.prepare(
-    `INSERT INTO push_subscriptions (endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?)
-     ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth`,
-  ).bind(url.href, p256dh, auth, localNow(env.TIMEZONE_OFFSET)).run();
+  // Contacto que piden Apple y Google en cada envío: la propia dirección de la app (sin configurar nada).
+  const site = new URL(req.url);
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO push_subscriptions (endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth`,
+    ).bind(url.href, p256dh, auth, localNow(env.TIMEZONE_OFFSET)),
+    ...(site.protocol === "https:" ? [env.DB.prepare("INSERT INTO settings (key, value) VALUES ('push_site', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(site.origin)] : []),
+  ]);
   return json({ ok: true });
 }
 

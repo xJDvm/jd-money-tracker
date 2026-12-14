@@ -4,4 +4,4 @@ const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "ECDSA
 const b64u = (buf) => Buffer.from(buf).toString("base64url");
 const pub = b64u(await crypto.subtle.exportKey("raw", publicKey));
 const { d } = await crypto.subtle.exportKey("jwk", privateKey);
-console.log(`VAPID_PUBLIC_KEY=${pub}\nVAPID_PRIVATE_KEY=${d}\nVAPID_SUBJECT=mailto:tu@correo.com`);
+console.log(`VAPID_PUBLIC_KEY=${pub}\nVAPID_PRIVATE_KEY=${d}`);
