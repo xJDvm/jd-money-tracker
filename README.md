@@ -77,8 +77,8 @@ The free plan is more than enough for personal use (Workers, D1 and static asset
    node scripts/vapid.mjs
    npx wrangler secret put VAPID_PUBLIC_KEY
    npx wrangler secret put VAPID_PRIVATE_KEY
-   npx wrangler secret put VAPID_SUBJECT    # mailto:you@example.com
    ```
+   Push services ask for a contact with every send; the app uses its own address. Set `VAPID_SUBJECT` (`mailto:` or `https:`) only to override it.
    Then turn them on per device in Settings → Notifications. On iPhone, add the app to the Home Screen first: iOS only allows web push for installed apps.
 
 Keeping your real values out of git: copy `wrangler.jsonc` to `wrangler.personal.jsonc` (git-ignored) and use `npm run deploy:personal`, `npm run dev:personal` and `npm run db:migrate:remote:personal`. Anything under `personal/` is also git-ignored.

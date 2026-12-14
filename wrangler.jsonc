@@ -26,7 +26,7 @@
   //   npx wrangler secret put APP_PASSWORD
   //   npx wrangler secret put CAPTURE_TOKEN
   // Opcionales, para las notificaciones de cobros (genéralas con `node scripts/vapid.mjs`):
-  //   npx wrangler secret put VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT
+  //   npx wrangler secret put VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY  (VAPID_SUBJECT es opcional: por defecto, la dirección de la app)
   // En local se leen de .dev.vars (ver .dev.vars.example).
   // Recordatorios de cobros: una vez al día (en UTC). 13:00 UTC = 9:00 en -04:00; ajústalo a tu zona.
   "triggers": { "crons": ["0 13 * * *"] },

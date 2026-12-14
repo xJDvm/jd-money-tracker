@@ -4,4 +4,4 @@ CAPTURE_TOKEN=cambia-este-token-largo-y-aleatorio
 # Opcional: notificaciones de cobros. Genera las tuyas con `node scripts/vapid.mjs`.
 # VAPID_PUBLIC_KEY=
 # VAPID_PRIVATE_KEY=
-# VAPID_SUBJECT=mailto:tu@correo.com
+# VAPID_SUBJECT=  (opcional: por defecto, la dirección de la app)
