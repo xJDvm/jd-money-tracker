@@ -14,6 +14,7 @@ import {
 } from "./reports";
 import { balancesQuery } from "./catalog";
 import { exportCsv } from "./export";
+import { createSubscription, listSubscriptions, updateSubscription } from "./subscriptions";
 import { available, deletePasskey, listPasskeys, loginOptions, loginVerify, registerOptions, registerVerify } from "./passkeys";
 
 export type { Env };
@@ -56,6 +57,9 @@ const routes: [string, RegExp, Handler][] = [
   ["PATCH", /^\/api\/fixed\/([\w-]+)$/, (r, env, _u, [id]) => updateFixed(r, env, id)],
   ["POST", /^\/api\/fixed\/([\w-]+)\/pay$/, (r, env, _u, [id]) => payFixed(r, env, id)],
   ["DELETE", /^\/api\/fixed\/([\w-]+)\/pay$/, (_r, env, url, [id]) => unpayFixed(url, env, id)],
+  ["GET", /^\/api\/subscriptions$/, (_r, env) => listSubscriptions(env)],
+  ["POST", /^\/api\/subscriptions$/, (r, env) => createSubscription(r, env)],
+  ["PATCH", /^\/api\/subscriptions\/([\w-]+)$/, (r, env, _u, [id]) => updateSubscription(r, env, id)],
   ["POST", /^\/api\/goals$/, (r, env) => createGoal(r, env)],
   ["PATCH", /^\/api\/goals\/([\w-]+)$/, (r, env, _u, [id]) => updateGoal(r, env, id)],
   ["POST", /^\/api\/goals\/([\w-]+)\/contribute$/, (r, env, _u, [id]) => contributeGoal(r, env, id)],

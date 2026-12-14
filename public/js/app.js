@@ -11,11 +11,12 @@ const ROUTES = [
   { re: /^\/cuentas\/([\w-]+)$/, view: "movements", mode: "account", keys: ["id"], nav: "/" },
   { re: /^\/reportes$/, view: "reports", nav: "/reportes" },
   { re: /^\/plan$/, view: "plan", nav: "/plan" },
+  { re: /^\/suscripciones$/, view: "subscriptions", nav: "/suscripciones" },
   { re: /^\/ajustes$/, view: "settings", nav: "/ajustes" },
 ];
-const TITLES = { home: "Inicio", movements: "Movimientos", reports: "Reportes", plan: "Plan", settings: "Ajustes" };
+const TITLES = { home: "Inicio", movements: "Movimientos", reports: "Reportes", plan: "Plan", subscriptions: "Suscripciones", settings: "Ajustes" };
 const NAV = [
-  ["/", "Inicio", "home"], ["/movimientos", "Movimientos", "list"], ["/reportes", "Reportes", "chart"], ["/plan", "Plan", "target"], ["/ajustes", "Ajustes", "gear"],
+  ["/", "Inicio", "home"], ["/movimientos", "Movimientos", "list"], ["/reportes", "Reportes", "chart"], ["/plan", "Plan", "target"], ["/suscripciones", "Suscripciones", "repeat"], ["/ajustes", "Ajustes", "gear"],
 ];
 
 const app = document.getElementById("app");

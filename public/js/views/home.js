@@ -34,6 +34,7 @@ export async function render(root, { navigate }) {
     <div class="section"><div class="section-head"><h2>${esc(monthLabel(month))}</h2><a href="/reportes" data-link>Ver reportes</a></div>
       <div class="card" data-month><div class="skeleton" style="height:64px"></div></div>
     </div>
+    <div class="section" data-subs hidden></div>
     <div class="section"><div class="section-head"><h2>Últimos movimientos</h2><a href="/movimientos" data-link>Ver todos</a></div>
       <div data-recent><div class="skeleton" style="height:300px"></div></div>
     </div>`;
@@ -41,6 +42,7 @@ export async function render(root, { navigate }) {
   root.querySelector("[data-review]")?.addEventListener("click", () => navigate("/revisar"));
   root.querySelectorAll("[data-account]").forEach((b) => b.addEventListener("click", () => navigate(`/cuentas/${b.dataset.account}`)));
 
+  const subsReq = api("/api/subscriptions").catch(() => null);
   const [rep, recent, plan] = await Promise.all([
     api(`/api/reports?month=${month}`),
     api("/api/movements?limit=5"),
@@ -66,7 +68,24 @@ export async function render(root, { navigate }) {
       </a>`);
   }
 
+  subsReq.then((r) => {
+    const box = root.querySelector("[data-subs]");
+    const soon = r?.items.filter((s) => s.active).slice(0, 3);
+    if (!box || !soon?.length) return;
+    const when = (n) => (n === 0 ? "Hoy" : n === 1 ? "Mañana" : `En ${n} días`);
+    box.hidden = false;
+    box.innerHTML = `<div class="section-head"><h2>Próximos cobros</h2><a href="/suscripciones" data-link>Ver todas</a></div>
+      <a class="list sub-peek" href="/suscripciones" data-link>
+        ${soon.map((s) => `<span class="row" style="cursor:pointer"><span class="avatar">${esc(s.name.trim().charAt(0).toUpperCase())}</span>
+          <span class="body"><span class="title">${esc(s.name)}</span></span>
+          <span class="amt when${s.days_left <= 7 ? " soon" : ""}">${when(s.days_left)}</span></span>`).join("")}
+      </a>`;
+  });
+
   root.querySelector("[data-recent]").innerHTML = recent.items.length
     ? groupedList(recent.items)
     : `<div class="empty card"><div class="big">🪙</div>Aún no hay movimientos. Registra el primero.</div>`;
 }
+
+// Próximos cobros: solo lo que llega pronto, el resto está en Suscripciones.
+// (se rellena aparte para no retrasar el resto de la pantalla)
