@@ -1,5 +1,5 @@
 // Ajustes: cuentas, categorías (con grupo de la regla), personas, exportar y sesión.
-import { api, confirmSheet, esc, GROUP_LABEL, guard, icon, money, openSheet, toast, toastError, $, $$ } from "../ui.js";
+import { api, confirmSheet, esc, GROUP_LABEL, guard, icon, letterAvatar, money, openSheet, toast, toastError, $, $$ } from "../ui.js";
 import { forgetLocalPasskey, hasLocalPasskey, methodName, prefetch, registerPasskey, supported } from "../passkey.js";
 import { loadMeta, state } from "../state.js";
 
@@ -36,7 +36,7 @@ export async function render(root, { navigate }) {
 
     <details class="fold"><summary><span>Personas</span><span class="fold-hint">${meta.people.length}</span></summary><div class="fold-body"><button class="btn btn-sm" data-addperson>＋ Nueva persona</button>
       <div class="list">${[...meta.people].sort((a, b) => b.uses - a.uses).map((p) => `
-        <button class="row" data-person="${esc(p.id)}"><span class="avatar">${esc(p.name.charAt(0).toUpperCase())}</span>
+        <button class="row" data-person="${esc(p.id)}">${letterAvatar(p.name)}
           <span class="body"><span class="title">${esc(p.name)}</span><span class="meta">${esc(p.aliases.filter((x) => x !== p.name.toLowerCase()).join(", ") || "Sin alias")} · ${esc(p.uses)} mov.</span></span></button>`).join("")}</div></div></details>
 
     <details class="fold"><summary><span>Seguridad</span><span class="fold-hint">Contraseña y passkeys</span></summary><div class="fold-body">

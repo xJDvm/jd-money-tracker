@@ -33,9 +33,9 @@ export async function render(root, { navigate }) {
               <span class="meta" style="display:block">${esc([f.category, f.account, f.day ? `día ${f.day}` : null, f.notes].filter(Boolean).join(" · "))}</span>
             </button>
             <span class="amt num">${money(f.amount, f.currency)}</span>
-          </div>`).join("") : `<div class="empty">Sin gastos fijos. Agrega tus suscripciones y pagos mensuales.</div>`}
+          </div>`).join("") : `<div class="empty">Sin gastos fijos. Agrega pagos mensuales como alquiler o internet; las suscripciones tienen su propia sección.</div>`}
       </div>
-      <p class="hint" style="margin:8px 4px 0">Pagado ${money(p.fixed_paid)} de ${money(p.fixed_total)}. Al marcar uno como pagado, se registra el gasto solo.</p>
+      ${activeFixed.length ? `<p class="hint" style="margin:8px 4px 0">Pagado ${money(p.fixed_paid)} de ${money(p.fixed_total)}. Al marcar uno como pagado, se registra el gasto solo.</p>` : ""}
     </div>
 
     <div class="section"><div class="section-head"><h2>Metas</h2><button data-addgoal>＋ Nueva meta</button></div>
@@ -64,7 +64,7 @@ export async function render(root, { navigate }) {
         <p class="hint" style="margin-top:12px">${p.totals.ingresos ? `Sobre ${money(p.totals.ingresos)} de ingresos en ${esc(monthLabel(month))}.` : "Aún no hay ingresos este mes."} El grupo de cada categoría se cambia en Ajustes.</p>
         ${sinUsdNote(p.totals.sin_usd)}
       </div></details>
-      <details class="fold"><summary><span>Fondo de emergencia</span><span class="fold-hint">${e.months_covered === null ? "—" : `${e.months_covered.toLocaleString("es-VE", { maximumFractionDigits: 1 })} meses`}</span></summary><div class="fold-body">
+      <details class="fold"><summary><span>Fondo de emergencia</span>${e.months_covered === null ? "" : `<span class="fold-hint">${e.months_covered.toLocaleString("es-VE", { maximumFractionDigits: 1 })} meses de gastos esenciales</span>`}</summary><div class="fold-body">
         <div class="stat" style="margin-top:8px"><div class="v num" style="font-size:30px">${e.months_covered === null ? "—" : `${e.months_covered.toLocaleString("es-VE", { maximumFractionDigits: 1 })} meses`}</div>
           <div class="d">de gastos esenciales cubiertos con ${money(e.liquid)} disponibles</div></div>
         <div class="progress"><div style="transform:scaleX(${Math.min(1, (e.months_covered ?? 0) / 6)})"></div></div>

@@ -57,6 +57,17 @@ export function dayLabel(iso, today) {
   const wd = new Date(Date.UTC(yy, mm - 1, dd)).toLocaleDateString("es-VE", { weekday: "long", timeZone: "UTC" });
   return `${wd.charAt(0).toUpperCase() + wd.slice(1)} ${dd} ${MONTHS[mm - 1].slice(0, 3)}${yy !== Number(today.slice(0, 4)) ? " " + yy : ""}`;
 }
+/** Matiz estable a partir de un nombre, tomado de 6 matices separados (los parecidos no se distinguen de un vistazo). */
+const HUES = [180, 215, 250, 285, 320, 355]; // sin ámbar ni verde: esos matices ya significan "por revisar" e ingreso
+export const hueOf = (name) => {
+  let h = 2166136261;
+  for (const c of String(name ?? "").toLowerCase()) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0;
+  // Mezcla final (estilo murmur3): sin ella, nombres parecidos caen casi siempre en el mismo matiz.
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0; h ^= h >>> 16;
+  return HUES[(h >>> 0) % HUES.length];
+};
+/** Avatar de letra con el matiz del nombre. */
+export const letterAvatar = (name) => `<span class="avatar tint" style="--h:${hueOf(name)}">${esc(String(name ?? "?").trim().charAt(0).toUpperCase() || "?")}</span>`;
 export const timeOf = (iso) => (iso.length > 10 ? iso.slice(11, 16) : "");
 
 export const TYPE_LABEL = { gasto: "Gasto", ingreso: "Ingreso", transferencia: "Entre mis cuentas", cambio_p2p: "Cambio con persona", ajuste: "Ajuste", saldo_inicial: "Saldo inicial", prestamo: "Préstamo" };
