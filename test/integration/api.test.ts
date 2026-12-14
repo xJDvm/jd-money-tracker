@@ -524,3 +524,30 @@ describe("consultas", () => {
     assert.ok(performance.now() - t0 < 3000);
   });
 });
+
+// ---------- suscripciones ----------
+describe("suscripciones", () => {
+  test("crear, listar con próxima fecha, editar y quitar", async () => {
+    assert.equal((await api.post("/api/subscriptions", { name: "X" })).status, 400);
+    assert.equal((await api.post("/api/subscriptions", { name: "X", next_date: "2026-02-31" })).status, 400);
+    assert.equal((await api.post("/api/subscriptions", { name: "X", next_date: "2030-01-10", cycle: "weekly" })).status, 400);
+    assert.equal((await api.post("/api/subscriptions", { name: "X", next_date: "2030-01-10", amount: -3 })).status, 400);
+    const a = await api.post("/api/subscriptions", { name: "Proton VPN", next_date: "2030-01-10", amount: 5 });
+    assert.equal(a.status, 201, a.text);
+    const b = await api.post("/api/subscriptions", { name: "Sin monto", next_date: "2020-01-01" });
+    assert.equal(b.status, 201, b.text);
+    const list = (await api.get("/api/subscriptions")).body;
+    const pv = list.items.find((s: any) => s.id === a.body.id);
+    assert.equal(pv.next_date, "2030-01-10");
+    assert.ok(pv.days_left > 0);
+    const old = list.items.find((s: any) => s.id === b.body.id);
+    assert.ok(old.next_date >= list.today, "una fecha pasada se renueva sola");
+    assert.equal(list.monthly_usd, 5);
+    assert.equal(list.uncounted, 1);
+    assert.equal((await api.patch(`/api/subscriptions/${a.body.id}`, { amount: 12, cycle: "yearly" })).status, 200);
+    assert.equal((await api.get("/api/subscriptions")).body.monthly_usd, 1);
+    assert.equal((await api.patch(`/api/subscriptions/${a.body.id}`, { active: false })).status, 200);
+    assert.equal((await api.get("/api/subscriptions")).body.monthly_usd, 0);
+    assert.equal((await api.patch("/api/subscriptions/nada", { name: "Y" })).status, 404);
+  });
+});

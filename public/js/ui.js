@@ -70,6 +70,7 @@ const P = {
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
   filter: '<path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   left: '<path d="m15 18-6-6 6-6"/>',
@@ -166,29 +167,59 @@ export function openSheet({ title, html, onMount, onClose, wide = false, instant
 }
 
 // Arrastrar hacia abajo para cerrar (solo móvil, desde el agarre o la cabecera).
+// La hoja sigue al dedo 1:1 desde donde se agarró; al soltar, la velocidad del dedo decide el destino
+// (se proyecta hacia dónde iba) y la animación continúa desde la posición viva con esa misma velocidad.
 function enableSwipeDown(dlg, close) {
   const panel = dlg.querySelector(".sheet-panel");
-  let startY = 0, startT = 0, dy = 0, dragging = false;
+  let startY = 0, dy = 0, dragging = false, anim = null;
+  let trail = []; // últimas posiciones {y, t} para medir la velocidad al soltar
   const handle = (e) => e.target.closest(".grabber, .sheet-head") && !e.target.closest("button") && window.innerWidth < 720;
+  const live = () => new DOMMatrixReadOnly(getComputedStyle(dlg).transform).m42; // posición en pantalla ahora mismo
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
   panel.addEventListener("pointerdown", (e) => {
-    if (!handle(e) || dragging) return;
-    dragging = true; startY = e.clientY; startT = Date.now(); dy = 0;
+    if (!handle(e)) return;
+    // Interrumpible: si la hoja aún se mueve (rebotando o cerrándose), se agarra desde su posición actual.
+    let from = 0;
+    if (anim) { from = live(); anim.cancel(); anim = null; dlg.classList.remove("closing"); }
+    dragging = true; startY = e.clientY - from; dy = from; trail = [{ y: e.clientY, t: e.timeStamp }];
     panel.setPointerCapture(e.pointerId);
-    dlg.style.transition = "none";
+    dlg.style.transition = "none"; dlg.style.transform = `translateY(${from}px)`;
   });
   panel.addEventListener("pointermove", (e) => {
     if (!dragging) return;
     dy = e.clientY - startY;
-    const y = dy > 0 ? dy : -Math.sqrt(-dy) * 2; // fricción hacia arriba
+    trail.push({ y: e.clientY, t: e.timeStamp }); if (trail.length > 6) trail.shift();
+    // Resistencia progresiva hacia arriba: cuanto más se estira, menos sigue.
+    const y = dy > 0 ? dy : -(Math.sqrt(-dy) * 2.2);
     dlg.style.transform = `translateY(${y}px)`;
   });
   const end = () => {
     if (!dragging) return;
     dragging = false;
-    dlg.style.transition = "";
-    const velocity = Math.abs(dy) / Math.max(1, Date.now() - startT);
-    if (dy > 120 || (dy > 10 && velocity > 0.11)) { dlg.style.transform = ""; close(); }
-    else dlg.style.transform = "";
+    const first = trail[0], last = trail[trail.length - 1];
+    const v = last && first && last.t > first.t ? ((last.y - first.y) / (last.t - first.t)) * 1000 : 0; // px/s
+    const height = dlg.getBoundingClientRect().height;
+    const y0 = Math.max(dy, 0) * 1; // posición de suelta
+    // Proyección del reposo (misma fórmula que el desplazamiento de iOS, tasa 0.998).
+    const projected = y0 + (v / 1000) * 0.998 / (1 - 0.998) * 0.12;
+    const dismiss = projected > height * 0.45 || (v > 650 && y0 > 8);
+    if (reduce) { dlg.style.transition = ""; dlg.style.transform = ""; if (dismiss) close(); return; }
+    const to = dismiss ? height : 0;
+    // Duración según lo que falta y la velocidad con la que venía el dedo (nunca un salto brusco).
+    const dist = Math.abs(to - y0);
+    const dur = Math.min(520, Math.max(220, dist / Math.max(Math.abs(v), 500) * 1000 * 1.6));
+    anim = dlg.animate(
+      [{ transform: `translateY(${y0}px)` }, { transform: `translateY(${to}px)` }],
+      { duration: dur, easing: dismiss ? "cubic-bezier(0.32, 0.72, 0, 1)" : "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" },
+    );
+    const a = anim;
+    // La hoja sigue sin transición CSS propia mientras dura la animación: un solo movimiento, sin doble resorte.
+    anim.onfinish = () => {
+      a.cancel(); anim = null;
+      if (dismiss) { dlg.style.transform = `translateY(${to}px)`; close(undefined, { instant: true }); }
+      else { dlg.style.transition = ""; dlg.style.transform = ""; }
+    };
   };
   panel.addEventListener("pointerup", end);
   panel.addEventListener("pointercancel", end);
