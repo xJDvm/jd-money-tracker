@@ -1,6 +1,6 @@
 // Service worker mínimo: red primero para la app (siempre la versión más nueva), caché solo como respaldo sin conexión.
 // Nunca guarda /api: los datos financieros no se cachean en el dispositivo.
-const CACHE = "mt-shell-v3";
+const CACHE = "mt-shell-v4";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {

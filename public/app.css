@@ -179,15 +179,6 @@ a { color: inherit; text-decoration: none; }
 .hero .value { font-size: clamp(32px, 11vw, 44px); overflow-wrap: anywhere; font-weight: 700; letter-spacing: -0.035em; line-height: 1.1; margin-top: 2px; }
 .hero .value .cents { font-size: 0.55em; color: var(--text-2); letter-spacing: -0.02em; }
 
-/* Carrusel de cuentas */
-.accounts { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; padding: 4px 16px 8px; margin: 10px -16px 0; scrollbar-width: none; }
-.accounts::-webkit-scrollbar { display: none; }
-@media (min-width: 900px) { .accounts { margin: 10px 0 0; padding: 4px 0 8px; flex-wrap: wrap; overflow: visible; } }
-.acct { flex: 0 0 auto; min-width: 148px; scroll-snap-align: start; text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: var(--r); padding: 14px; cursor: pointer; box-shadow: var(--shadow-sm); }
-.acct .name { font-size: 13px; font-weight: 600; color: var(--text-2); display: flex; gap: 6px; align-items: center; }
-.acct .bal { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; margin-top: 6px; }
-.acct .ccy { font-size: 11px; font-weight: 600; color: var(--text-3); border: 1px solid var(--line-strong); border-radius: 5px; padding: 0 4px; }
-
 /* Métricas del mes */
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .stat .k { font-size: 12.5px; color: var(--text-2); font-weight: 500; }
@@ -202,10 +193,6 @@ a { color: inherit; text-decoration: none; }
 .notice .ic svg { width: 18px; height: 18px; }
 .notice b { font-weight: 650; }
 .notice .chev { margin-left: auto; color: var(--text-3); }
-
-/* Barra de captura rápida */
-.quick { display: flex; align-items: center; gap: 10px; width: 100%; height: 52px; padding: 0 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); color: var(--text-3); font-size: 16px; cursor: text; box-shadow: var(--shadow-sm); text-align: left; margin-top: 18px; }
-.quick svg { width: 20px; height: 20px; }
 
 /* ---------- Lista de movimientos ---------- */
 .list { background: var(--surface); border-radius: var(--r-lg); border: 1px solid var(--line); overflow: hidden; box-shadow: var(--shadow-sm); }
@@ -234,15 +221,11 @@ a { color: inherit; text-decoration: none; }
 .search { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; background: var(--surface-2); }
 .search svg { width: 18px; height: 18px; color: var(--text-3); flex: 0 0 auto; }
 .search input { border: 0; background: transparent; outline: 0; flex: 1; min-width: 0; height: 100%; }
-.chips { display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px; margin: 0 -16px; scrollbar-width: none; }
-.chips::-webkit-scrollbar { display: none; }
-@media (min-width: 900px) { .chips { margin: 0; padding: 10px 0; flex-wrap: wrap; } }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 0; }
 .chip { flex: 0 0 auto; height: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid var(--line-strong); background: var(--surface); font-size: 14px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; transition: transform 160ms var(--ease-out); }
 .chip:active { transform: scale(0.97); }
 .chip svg { width: 14px; height: 14px; margin-right: -2px; opacity: 0.7; flex: 0 0 auto; }
 .chip[aria-pressed="true"] { background: var(--ink); color: var(--ink-text); border-color: transparent; }
-.chip select { position: absolute; inset: -5px 0; z-index: 1; opacity: 0; cursor: pointer; font-size: 16px; /* <16px hace zoom al enfocar en iOS */ }
-.chip:has(select:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .chip { position: relative; }
 .totals-bar { display: flex; gap: 2px 16px; font-size: 13.5px; color: var(--text-2); padding: 2px 4px 10px; flex-wrap: wrap; min-height: 31px; }
 .totals-bar b { color: var(--text); font-weight: 600; }
@@ -431,3 +414,37 @@ dialog.sheet.instant, dialog.sheet.instant::backdrop { transition: none !importa
 .nav-dot:empty { display: none; }
 .sidebar .nav-dot { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--warn); }
 @media (min-width: 900px) { .topbar a[href="/ajustes"] { display: none; } }
+
+/* ---------- Orden y densidad: cada pantalla muestra lo esencial; el resto está a un toque ---------- */
+.subbar { display: flex; margin: 0 0 4px; }
+.card-link { display: block; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14.5px; }
+.card-link > span { display: inline; }
+.card-link .num { float: right; font-size: 14px; }
+.card-link .progress { margin-top: 10px; }
+.inline-link { text-decoration: underline; text-underline-offset: 2px; }
+
+/* Bloques plegables: el título y un resumen siempre se ven, el detalle se abre con un toque. */
+.folds { display: grid; gap: 10px; }
+.fold { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
+.fold > summary {
+  list-style: none; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 12px 18px; cursor: pointer;
+  font-weight: 600; font-size: 15.5px; border-radius: var(--r-lg);
+}
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after {
+  content: ""; width: 8px; height: 8px; margin-left: 4px; flex: 0 0 auto; border: solid var(--text-3); border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translateY(-2px); transition: transform 200ms var(--ease-out);
+}
+.fold[open] > summary::after { transform: rotate(-135deg); }
+.fold > summary .fold-hint { margin-left: auto; font-weight: 500; font-size: 13.5px; color: var(--text-2); text-align: right; }
+.fold-body { padding: 0 18px 18px; }
+.fold-body > .list { box-shadow: none; }
+.fold-body .section-head { margin-left: 0; margin-right: 0; }
+
+/* Detalles opcionales dentro de un formulario */
+.more { margin-top: 16px; border-top: 1px solid var(--line); }
+.more > summary { list-style: none; cursor: pointer; padding: 14px 2px; min-height: 44px; font-size: 14.5px; font-weight: 600; color: var(--text-2); display: flex; align-items: center; justify-content: space-between; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary::after { content: "＋"; font-weight: 400; }
+.more[open] > summary::after { content: "−"; }
+.more .hint { margin-top: 0; }

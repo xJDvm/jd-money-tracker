@@ -11,9 +11,9 @@ export async function render(root, { navigate }) {
   const go = (m) => navigate(`/reportes?month=${m}`, { replace: true, soft: true });
 
   root.innerHTML = `
-    <header class="topbar"><h1>Reportes</h1>
-      <div class="month-nav"><button data-prev aria-label="Mes anterior">${icon("left")}</button><span>${esc(monthLabel(month))}</span>
-      <button data-next aria-label="Mes siguiente"${month >= currentMonth() ? " disabled" : ""}>${icon("right")}</button></div></header>
+    <header class="topbar"><h1>Reportes</h1></header>
+    <div class="subbar"><div class="month-nav"><button data-prev aria-label="Mes anterior">${icon("left")}</button><span>${esc(monthLabel(month))}</span>
+      <button data-next aria-label="Mes siguiente"${month >= currentMonth() ? " disabled" : ""}>${icon("right")}</button></div></div>
     <div data-body><div class="skeleton" style="height:120px"></div><div class="skeleton" style="height:260px;margin-top:14px"></div></div>`;
   root.querySelector("[data-prev]").addEventListener("click", () => go(shiftMonth(month, -1)));
   root.querySelector("[data-next]").addEventListener("click", () => month < currentMonth() && go(shiftMonth(month, 1)));
@@ -25,6 +25,10 @@ export async function render(root, { navigate }) {
   const maxCat = Math.max(1, ...r.categories.gasto.map((c) => c.usd));
   const catLink = (c) => `/movimientos?month=${month}${c.id ? `&category=${encodeURIComponent(c.id)}` : ""}&type=${encodeURIComponent(c.type)}`;
 
+  const fold = (title, hint, inner, open = false) => `<details class="fold"${open ? " open" : ""}><summary><span>${title}</span><span class="fold-hint">${hint}</span></summary><div class="fold-body">${inner}</div></details>`;
+  const amount = (list, cls = "") => list.map((c) => `
+    <a class="hbar" href="${esc(catLink(c))}" data-link><span class="n">${esc(c.name)}<span class="sub">${esc(c.n)}</span></span><span class="v num ${cls}">${money(c.usd)}</span></a>`).join("");
+
   root.querySelector("[data-body]").innerHTML = `
     <div class="card"><div class="stats">
       <div class="stat"><div class="k">Ingresos</div><div class="v num pos">${money(t.ingresos)}</div><div class="d">${vs(t.ingresos, p.ingresos)}</div></div>
@@ -33,44 +37,37 @@ export async function render(root, { navigate }) {
         <div class="d">${t.ingresos ? `Ahorras ${pct(Math.round((t.neto / t.ingresos) * 1000) / 10)}` : ""}</div></div>
     </div>${sinUsdNote(t.sin_usd)}</div>
 
-    <div class="section"><div class="section-head"><h2>Últimos 12 meses</h2></div><div class="card" data-chart></div></div>
-
-    <div class="grid-2 section">
-      <div class="card"><div class="section-head" style="margin:0 0 4px"><h2>Gastos por categoría</h2></div>
+    <div class="section"><div class="section-head"><h2>En qué gastaste</h2></div>
+      <div class="card">
         ${r.categories.gasto.length ? `<div class="hbars">${r.categories.gasto.map((c) => `
           <a class="hbar" href="${esc(catLink(c))}" data-link><span class="n">${esc(c.name)}<span class="sub">${esc(c.n)}</span></span><span class="v num">${money(c.usd)}</span>
           <span class="track"><span class="fill" style="display:block;transform:scaleX(${c.usd / maxCat})"></span></span></a>`).join("")}</div>`
-          : `<p class="muted">Sin gastos este mes.</p>`}
+          : `<p class="muted" style="margin:0">Sin gastos este mes.</p>`}
       </div>
-      <div>
-        <div class="card"><div class="section-head" style="margin:0 0 4px"><h2>Regla de reparto</h2><a href="/plan" data-link>Ajustar</a></div>
+    </div>
+
+    <div class="section"><div class="section-head"><h2>Últimos 12 meses</h2></div><div class="card" data-chart></div></div>
+
+    <div class="section"><div class="section-head"><h2>Más detalle</h2></div>
+      <div class="folds">
+        ${fold("Ingresos por categoría", r.categories.ingreso.length ? money(t.ingresos) : "Sin ingresos",
+          r.categories.ingreso.length ? `<div class="hbars">${amount(r.categories.ingreso, "pos")}</div>` : `<p class="muted">Sin ingresos este mes.</p>`)}
+        ${fold("Reparto de tus ingresos", "Necesidades, deseos y ahorro", `
           ${r.groups.map((g) => {
             const fill = Math.min(100, g.pct ?? 0), over = g.id !== "ahorro_inversion" ? (g.pct ?? 0) > g.target : (g.pct ?? 0) < g.target;
             return `<div class="goalbar"><div class="lbl"><span>${esc(g.label)}</span><span class="num"><b>${pct(g.pct)}</b> <span class="faint">/ ${esc(g.target)}% · ${money(g.usd)}</span></span></div>
               <div class="track"><div class="fill${over ? " over" : ""}" style="width:${Math.max(0, fill)}%"></div><div class="mark" style="left:${Number(g.target) || 0}%"></div></div></div>`;
           }).join("")}
-          <p class="hint" style="margin-top:12px">Porcentaje sobre los ingresos del mes. La raya marca tu objetivo.${r.groups[2].invested ? ` Invertido este mes: ${money(r.groups[2].invested)}.` : ""}</p>
-        </div>
-        <div class="card"><div class="section-head" style="margin:0 0 4px"><h2>Ingresos por categoría</h2></div>
-          ${r.categories.ingreso.length ? `<div class="hbars">${r.categories.ingreso.map((c) => `
-            <a class="hbar" href="${esc(catLink(c))}" data-link><span class="n">${esc(c.name)}<span class="sub">${esc(c.n)}</span></span><span class="v num pos">${money(c.usd)}</span></a>`).join("")}</div>`
-            : `<p class="muted">Sin ingresos este mes.</p>`}
-        </div>
-      </div>
-    </div>
-
-    <div class="grid-2 section">
-      <div class="card"><div class="section-head" style="margin:0 0 4px"><h2>Gastos más grandes</h2></div>
-        ${r.top_expenses.length ? r.top_expenses.map((x) => `<div class="hbar" style="cursor:default"><span class="n">${esc(x.description)}<span class="sub">${esc(x.category ?? "")}</span></span><span class="v num">${money(x.usd)}</span></div>`).join("") : `<p class="muted">—</p>`}
-      </div>
-      <div class="card"><div class="section-head" style="margin:0 0 4px"><h2>Con quién gastas</h2></div>
-        ${r.people.length ? r.people.map((x) => `<a class="hbar" href="/movimientos?month=${month}&person=${encodeURIComponent(x.id)}" data-link><span class="n">${esc(x.name)}<span class="sub">${esc(x.n)}</span></span><span class="v num">${money(x.usd)}</span></a>`).join("") : `<p class="muted">Sin gastos asociados a personas.</p>`}
-        <div style="border-top:1px solid var(--line);margin-top:10px;padding-top:12px">
-          <div class="section-head" style="margin:0 0 6px"><h2>Cambios P2P</h2><a href="/movimientos?month=${month}&type=transferencia,cambio_p2p" data-link>Ver</a></div>
+          <p class="hint" style="margin-top:12px">Porcentaje de tus ingresos del mes. La raya marca tu meta. <a class="inline-link" href="/plan" data-link>Cambiar metas</a>${r.groups[2].invested ? ` · Invertido este mes: ${money(r.groups[2].invested)}.` : ""}</p>`)}
+        ${fold("Gastos más grandes", `${r.top_expenses.length} del mes`,
+          r.top_expenses.length ? r.top_expenses.map((x) => `<div class="hbar" style="cursor:default"><span class="n">${esc(x.description)}<span class="sub">${esc(x.category ?? "")}</span></span><span class="v num">${money(x.usd)}</span></div>`).join("") : `<p class="muted">—</p>`)}
+        ${fold("Gastos con otras personas", r.people.length ? `${r.people.length} ${r.people.length === 1 ? "persona" : "personas"}` : "Nadie",
+          r.people.length ? r.people.map((x) => `<a class="hbar" href="/movimientos?month=${month}&person=${encodeURIComponent(x.id)}" data-link><span class="n">${esc(x.name)}<span class="sub">${esc(x.n)}</span></span><span class="v num">${money(x.usd)}</span></a>`).join("") : `<p class="muted">Sin gastos asociados a personas.</p>`)}
+        ${fold("Cambios con personas", `${r.exchange.count} este mes`, `
           <div class="stats"><div class="stat"><div class="k">Cambios</div><div class="v num">${r.exchange.count}</div></div>
             <div class="stat"><div class="k">Volumen</div><div class="v num">${money(r.exchange.volume, "USD", { cents: false })}</div></div>
             <div class="stat"><div class="k">Comisión</div><div class="v num pos">${money(r.exchange.commission)}</div></div></div>
-        </div>
+          <p class="hint" style="margin-top:10px"><a class="inline-link" href="/movimientos?month=${month}&type=transferencia,cambio_p2p" data-link>Ver esos movimientos</a></p>`)}
       </div>
     </div>`;
 

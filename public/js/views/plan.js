@@ -10,9 +10,9 @@ export async function render(root, { navigate }) {
   const go = (m) => navigate(`/plan?month=${m}`, { replace: true, soft: true });
 
   root.innerHTML = `
-    <header class="topbar"><h1>Plan</h1>
-      <div class="month-nav"><button data-prev aria-label="Mes anterior">${icon("left")}</button><span>${esc(monthLabel(month))}</span>
-      <button data-next aria-label="Mes siguiente">${icon("right")}</button></div></header>
+    <header class="topbar"><h1>Plan</h1></header>
+    <div class="subbar"><div class="month-nav"><button data-prev aria-label="Mes anterior">${icon("left")}</button><span>${esc(monthLabel(month))}</span>
+      <button data-next aria-label="Mes siguiente">${icon("right")}</button></div></div>
     <div data-body><div class="skeleton" style="height:300px"></div></div>`;
   root.querySelector("[data-prev]").addEventListener("click", () => go(shiftMonth(month, -1)));
   root.querySelector("[data-next]").addEventListener("click", () => go(shiftMonth(month, 1)));
@@ -23,7 +23,7 @@ export async function render(root, { navigate }) {
   const e = p.emergency;
 
   root.querySelector("[data-body]").innerHTML = `
-    <div class="section" style="margin-top:6px"><div class="section-head"><h2>Gastos fijos</h2><button data-addfixed>＋ Agregar</button></div>
+    <div class="section" style="margin-top:6px"><div class="section-head"><h2>Gastos fijos del mes</h2><button data-addfixed>＋ Agregar</button></div>
       <div class="list">
         ${activeFixed.length ? activeFixed.map((f) => `
           <div class="row${f.paid ? " done" : ""}" style="cursor:default">
@@ -35,25 +35,7 @@ export async function render(root, { navigate }) {
             <span class="amt num">${money(f.amount, f.currency)}</span>
           </div>`).join("") : `<div class="empty">Sin gastos fijos. Agrega tus suscripciones y pagos mensuales.</div>`}
       </div>
-      <p class="hint" style="margin:8px 4px 0">Total ${money(p.fixed_total)} al mes · pagado ${money(p.fixed_paid)}. Marcar uno como pagado registra el gasto automáticamente.</p>
-    </div>
-
-    <div class="grid-2 section">
-      <div class="card"><div class="section-head" style="margin:0 0 4px"><h2>Regla de reparto</h2><button data-targets>Editar</button></div>
-        ${p.groups.map((g) => {
-          const over = g.id !== "ahorro_inversion" ? (g.pct ?? 0) > g.target : (g.pct ?? 0) < g.target;
-          return `<div class="goalbar"><div class="lbl"><span>${esc(g.label)}</span><span class="num"><b>${pct(g.pct)}</b> <span class="faint">/ ${esc(g.target)}%</span></span></div>
-            <div class="track"><div class="fill${over ? " over" : ""}" style="width:${Math.min(100, Math.max(0, g.pct ?? 0))}%"></div><div class="mark" style="left:${Number(g.target) || 0}%"></div></div></div>`;
-        }).join("")}
-        <p class="hint" style="margin-top:12px">${p.totals.ingresos ? `Sobre ${money(p.totals.ingresos)} de ingresos en ${esc(monthLabel(month))}.` : "Aún no hay ingresos este mes."} El grupo de cada categoría se cambia en Ajustes.</p>
-        ${sinUsdNote(p.totals.sin_usd)}
-      </div>
-      <div class="card"><div class="section-head" style="margin:0 0 4px"><h2>Fondo de emergencia</h2></div>
-        <div class="stat" style="margin-top:8px"><div class="v num" style="font-size:30px">${e.months_covered === null ? "—" : `${e.months_covered.toLocaleString("es-VE", { maximumFractionDigits: 1 })} meses`}</div>
-          <div class="d">de gastos esenciales cubiertos con ${money(e.liquid)} disponibles</div></div>
-        <div class="progress"><div style="transform:scaleX(${Math.min(1, (e.months_covered ?? 0) / 6)})"></div></div>
-        <p class="hint" style="margin-top:10px">Gasto esencial promedio (últimos 6 meses): ${money(e.avg_essential)}/mes. Meta recomendada: 3 a 6 meses.</p>
-      </div>
+      <p class="hint" style="margin:8px 4px 0">Pagado ${money(p.fixed_paid)} de ${money(p.fixed_total)}. Al marcar uno como pagado, se registra el gasto solo.</p>
     </div>
 
     <div class="section"><div class="section-head"><h2>Metas</h2><button data-addgoal>＋ Nueva meta</button></div>
@@ -70,7 +52,25 @@ export async function render(root, { navigate }) {
             <button class="btn btn-sm" data-contribute="${esc(g.id)}" style="margin-top:10px">Aportar</button>
           </div>`).join("") || `<div class="card empty">Crea metas para viajes, regalos o tu fondo de emergencia.</div>`}
       </div>
-    </div>`;
+    </div>
+
+    <div class="section"><div class="section-head"><h2>Más detalle</h2></div><div class="folds">
+      <details class="fold"><summary><span>Reparto de tus ingresos</span><span class="fold-hint">Necesidades, deseos y ahorro</span></summary><div class="fold-body"><button class="btn btn-sm" data-targets style="margin-bottom:4px">Editar porcentajes</button>
+        ${p.groups.map((g) => {
+          const over = g.id !== "ahorro_inversion" ? (g.pct ?? 0) > g.target : (g.pct ?? 0) < g.target;
+          return `<div class="goalbar"><div class="lbl"><span>${esc(g.label)}</span><span class="num"><b>${pct(g.pct)}</b> <span class="faint">/ ${esc(g.target)}%</span></span></div>
+            <div class="track"><div class="fill${over ? " over" : ""}" style="width:${Math.min(100, Math.max(0, g.pct ?? 0))}%"></div><div class="mark" style="left:${Number(g.target) || 0}%"></div></div></div>`;
+        }).join("")}
+        <p class="hint" style="margin-top:12px">${p.totals.ingresos ? `Sobre ${money(p.totals.ingresos)} de ingresos en ${esc(monthLabel(month))}.` : "Aún no hay ingresos este mes."} El grupo de cada categoría se cambia en Ajustes.</p>
+        ${sinUsdNote(p.totals.sin_usd)}
+      </div></details>
+      <details class="fold"><summary><span>Fondo de emergencia</span><span class="fold-hint">${e.months_covered === null ? "—" : `${e.months_covered.toLocaleString("es-VE", { maximumFractionDigits: 1 })} meses`}</span></summary><div class="fold-body">
+        <div class="stat" style="margin-top:8px"><div class="v num" style="font-size:30px">${e.months_covered === null ? "—" : `${e.months_covered.toLocaleString("es-VE", { maximumFractionDigits: 1 })} meses`}</div>
+          <div class="d">de gastos esenciales cubiertos con ${money(e.liquid)} disponibles</div></div>
+        <div class="progress"><div style="transform:scaleX(${Math.min(1, (e.months_covered ?? 0) / 6)})"></div></div>
+        <p class="hint" style="margin-top:10px">Gasto esencial promedio (últimos 6 meses): ${money(e.avg_essential)}/mes. Meta recomendada: 3 a 6 meses.</p>
+      </div></details>
+    </div></div>`;
 
   const body = root.querySelector("[data-body]");
   body.addEventListener("click", async (ev) => {

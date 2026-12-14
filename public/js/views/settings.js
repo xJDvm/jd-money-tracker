@@ -17,42 +17,44 @@ export async function render(root, { navigate }) {
   root.innerHTML = `
     <header class="topbar"><h1>Ajustes</h1></header>
 
-    <div class="section"><div class="section-head"><h2>Cuentas</h2><button data-addacc>＋ Nueva</button></div>
+    <div class="folds">
+    <details class="fold"><summary><span>Mis cuentas</span><span class="fold-hint">${meta.accounts.length} ${meta.accounts.length === 1 ? "cuenta" : "cuentas"}</span></summary><div class="fold-body"><button class="btn btn-sm" data-addacc>＋ Nueva cuenta</button>
       <div class="list">${meta.accounts.map((a) => `
         <button class="row" data-acc="${esc(a.id)}">
           <span class="avatar">${icon("wallet")}</span>
           <span class="body"><span class="title"${a.active ? "" : ' style="color:var(--text-3)"'}>${esc(a.name)}</span>
             <span class="meta">${esc([a.currency, KIND[a.kind] ?? a.kind, a.active ? null : "inactiva"].filter(Boolean).join(" · "))}</span></span>
           <span class="amt num">${money(a.balance, a.currency)}</span></button>`).join("")}</div>
-      <p class="hint" style="margin:8px 4px 0">Los alias son las palabras con las que la captura rápida reconoce la cuenta ("binance", "cash"…).</p></div>
+      <p class="hint" style="margin:8px 4px 0">Los alias son las palabras con las que la captura rápida reconoce la cuenta ("binance", "cash"…).</p></div></details>
 
-    <div class="grid-2 section">
-      <div><div class="section-head"><h2>Categorías de gasto</h2><button data-addcat="gasto">＋ Nueva</button></div>
-        <div class="list">${cats("gasto").map(catRow).join("")}</div></div>
-      <div><div class="section-head"><h2>Categorías de ingreso</h2><button data-addcat="ingreso">＋ Nueva</button></div>
-        <div class="list">${cats("ingreso").map(catRow).join("")}</div></div>
-    </div>
+    <details class="fold"><summary><span>Categorías</span><span class="fold-hint">${cats("gasto").length + cats("ingreso").length} en total</span></summary><div class="fold-body">
+      <div class="section-head"><h2>De gasto</h2><button data-addcat="gasto">＋ Nueva</button></div>
+      <div class="list">${cats("gasto").map(catRow).join("")}</div>
+      <div class="section-head" style="margin-top:20px"><h2>De ingreso</h2><button data-addcat="ingreso">＋ Nueva</button></div>
+      <div class="list">${cats("ingreso").map(catRow).join("")}</div>
+    </div></details>
 
-    <div class="section"><div class="section-head"><h2>Personas</h2><button data-addperson>＋ Nueva</button></div>
+    <details class="fold"><summary><span>Personas</span><span class="fold-hint">${meta.people.length}</span></summary><div class="fold-body"><button class="btn btn-sm" data-addperson>＋ Nueva persona</button>
       <div class="list">${[...meta.people].sort((a, b) => b.uses - a.uses).map((p) => `
         <button class="row" data-person="${esc(p.id)}"><span class="avatar">${esc(p.name.charAt(0).toUpperCase())}</span>
-          <span class="body"><span class="title">${esc(p.name)}</span><span class="meta">${esc(p.aliases.filter((x) => x !== p.name.toLowerCase()).join(", ") || "Sin alias")} · ${esc(p.uses)} mov.</span></span></button>`).join("")}</div></div>
+          <span class="body"><span class="title">${esc(p.name)}</span><span class="meta">${esc(p.aliases.filter((x) => x !== p.name.toLowerCase()).join(", ") || "Sin alias")} · ${esc(p.uses)} mov.</span></span></button>`).join("")}</div></div></details>
 
-    <div class="section"><div class="section-head"><h2>Seguridad</h2></div>
+    <details class="fold"><summary><span>Seguridad</span><span class="fold-hint">Contraseña y passkeys</span></summary><div class="fold-body">
       <div class="list" data-passkeys><div class="row"><span class="body"><span class="meta">Cargando…</span></span></div></div>
       <p class="hint" style="margin:8px 4px 0">${methodName() === "passkey" ? "Con un passkey entras sin escribir la contraseña" : `Con un passkey entras con ${esc(methodName())} en vez de la contraseña`}. Se guarda en tu llavero de iCloud; la contraseña sigue sirviendo de respaldo.</p>
       <div class="list" style="margin-top:14px">
         <button class="row" data-revoke><span class="avatar">${icon("logout")}</span><span class="body">
           <span class="title" style="color:var(--danger)">Cerrar sesión en todos los dispositivos</span>
           <span class="meta">Este dispositivo sigue dentro; los demás tendrán que volver a entrar</span></span></button>
-      </div></div>
+      </div></div></details>
 
-    <div class="section"><div class="section-head"><h2>Datos y sesión</h2></div>
+    <details class="fold"><summary><span>Datos y sesión</span><span class="fold-hint">Exportar, atajo, salir</span></summary><div class="fold-body">
       <div class="list">
         <a class="row" href="/api/export.csv" download><span class="avatar">${icon("download")}</span><span class="body"><span class="title">Exportar todo a CSV</span><span class="meta">Una fila por cuenta afectada; abre en Excel, Numbers o Sheets</span></span></a>
         <button class="row" data-shortcut><span class="avatar">${icon("sparkle")}</span><span class="body"><span class="title">Atajo de iPhone y asistentes</span><span class="meta">Cómo registrar sin abrir la app</span></span></button>
         <button class="row" data-logout><span class="avatar">${icon("logout")}</span><span class="body"><span class="title">Cerrar sesión</span></span></button>
-      </div></div>`;
+      </div></div></details>
+    </div>`;
 
   loadPasskeys(root);
 
@@ -124,7 +126,7 @@ function accountSheet(a, navigate) {
       <label class="field"><span>Alias (separados por coma)</span><input class="input" name="aliases" value="${esc((a?.aliases ?? []).join(", "))}" placeholder="cash, tarjeta"></label>
       ${a ? `<label class="switch" style="margin-top:8px"><span>Activa (visible al registrar)</span><input type="checkbox" name="active"${a.active ? " checked" : ""}></label>` : ""}
       <p class="err" data-err></p>
-      <div class="sheet-actions">${a ? `<button type="button" class="btn" data-reconcile>Cuadrar saldo</button><button type="button" class="btn" data-see>Ver movimientos</button>` : ""}<button class="btn btn-primary" type="submit">Guardar</button></div></form>`,
+      <div class="sheet-actions">${a ? `<button type="button" class="btn" data-reconcile>Corregir saldo</button><button type="button" class="btn" data-see>Ver movimientos</button>` : ""}<button class="btn btn-primary" type="submit">Guardar</button></div></form>`,
     onMount: (body, close) => {
       const form = $("form", body), el = (n) => form.elements.namedItem(n);
       form.addEventListener("submit", async (e) => {

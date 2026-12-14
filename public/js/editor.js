@@ -30,15 +30,16 @@ async function afterSave(ids, message) {
 // ---------- Captura rápida ----------
 export function openCapture(initial = "", { instant = false } = {}) {
   openSheet({
-    title: "Registrar",
+    title: "Registrar movimiento",
     instant,
     html: `
-      <textarea class="capture-input" rows="2" placeholder="20 gasolina" aria-label="Qué gastaste o recibiste" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">${esc(initial)}</textarea>
+      <textarea class="capture-input" rows="2" placeholder="Ej: 20 gasolina" aria-label="Qué gastaste, recibiste o moviste" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">${esc(initial)}</textarea>
       <div class="examples">${EXAMPLES.map((e) => `<button type="button" data-ex="${esc(e)}">${esc(e)}</button>`).join("")}</div>
       <div class="preview" aria-live="polite"></div>
-      <p class="hint">Monto + descripción. Opcional: ${esc(accountHint())}, persona, “ayer”, “el 3/12”, “+” para varios, “tasa 40” para bolívares.</p>
+      <details class="more"><summary>¿Qué más puedo escribir?</summary>
+        <p class="hint">Después del monto y la descripción puedes añadir: ${esc(accountHint())}, una persona, “ayer”, “el 3/12”, “+” para varios movimientos o “tasa 40” para bolívares.</p></details>
       <div class="sheet-actions">
-        <button type="button" class="btn" data-form>${icon("edit")} Formulario</button>
+        <button type="button" class="btn" data-form>${icon("edit")} Usar formulario</button>
         <button type="button" class="btn btn-primary" data-save disabled>Guardar</button>
       </div>`,
     onMount: (body, close) => {
@@ -124,16 +125,19 @@ export function openEditor(movement, preset = {}) {
   const nowIso = meta.now;
   const offset = nowIso.slice(19); // "-04:00"
   const first = m?.legs[0], second = m?.legs[1];
+  const startType = m?.type ?? preset.type ?? "gasto";
   const s = {
-    type: m?.type ?? preset.type ?? "gasto",
+    // Pantalla: Gasto · Ingreso · Mover dinero · Otro. El tipo real se deduce al guardar.
+    kind: TWO_LEGS.has(startType) ? "mover" : SIGNED.has(startType) ? "otro" : startType,
+    other: SIGNED.has(startType) ? startType : "ajuste",
     amount: first ? Math.abs(first.amount) : preset.amount ?? "",
-    signed: first && SIGNED.has(m.type) ? first.amount : "",
+    signed: first && m && SIGNED.has(m.type) ? first.amount : "",
     account_id: first?.account_id ?? preset.account_id ?? meta.default_account,
     to_account_id: second?.account_id ?? preset.to_account_id ?? "",
     to_amount: second ? second.amount : "",
     amount_usd: first?.amount_usd != null ? Math.round(Math.abs(first.amount_usd) * 100) / 100 : "",
     category_id: m?.category_id ?? preset.category_id ?? "",
-    person_id: m?.person_id ?? "",
+    person_id: m?.person_id ?? preset.person_id ?? "",
     date: (m?.occurred_at ?? nowIso).slice(0, 10),
     time: m ? (m.occurred_at.length > 10 ? m.occurred_at.slice(11, 16) : "") : nowIso.slice(11, 16),
     description: m?.description ?? preset.description ?? "",
@@ -141,36 +145,46 @@ export function openEditor(movement, preset = {}) {
     excluded: m ? m.excluded : false,
     archived: m?.archived ?? false,
   };
+  // El tipo real sale de lo que eligió la persona: mover dinero con alguien = cambio; sin nadie = entre mis cuentas.
+  Object.defineProperty(s, "type", {
+    get: () => (s.kind === "mover" ? (s.person_id ? "cambio_p2p" : "transferencia") : s.kind === "otro" ? s.other : s.kind),
+  });
+  const optional = !!(m && (m.person_id || m.notes || m.archived || (m.excluded && (m.type === "gasto" || m.type === "ingreso")) || m.occurred_at.length > 10));
   const accountsFor = (selected) => meta.accounts.filter((a) => a.active || a.id === selected);
 
   openSheet({
     title: m ? "Editar movimiento" : "Nuevo movimiento",
     html: `<form novalidate>
       ${m?.status === "por_revisar" ? `<div class="notice" style="margin:4px 0 8px;cursor:default"><span class="ic">${icon("alert")}</span><span><b>Por revisar</b><br><span class="muted" style="font-size:14px">${esc(m.review_reason || "Revisa los datos")}</span></span></div>` : ""}
-      <div class="seg" role="group" aria-label="Tipo">${Object.entries(TYPE_LABEL).map(([k, v]) => `<button type="button" data-type="${k}" aria-pressed="${k === s.type}">${v}</button>`).join("")}</div>
+      <div class="seg" role="group" aria-label="Qué quieres registrar">
+        ${[["gasto", "Gasto"], ["ingreso", "Ingreso"], ["mover", "Mover dinero"], ["otro", "Otro"]].map(([k, v]) => `<button type="button" data-kind="${k}" aria-pressed="${k === s.kind}">${v}</button>`).join("")}
+      </div>
+      <p class="hint" data-kindhint></p>
+      <label class="field hidden" data-other><span>Tipo</span><select class="input" name="other">
+        ${[["ajuste", "Ajuste de saldo"], ["saldo_inicial", "Saldo inicial"], ["prestamo", "Préstamo"]].map(([k, v]) => opt(k, v, k === s.other)).join("")}</select></label>
       <div class="amount-input"><span class="ccy" data-ccy></span><input name="amount" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Monto"></div>
       <p class="hint" data-signhint style="text-align:center"></p>
       <label class="field"><span>Descripción</span><input class="input" name="description" placeholder="gasolina, almuerzo, pago…" value="${esc(s.description)}"></label>
       <div class="row-2">
         <label class="field"><span data-fromlabel>Cuenta</span><select class="input" name="account_id"></select></label>
-        <label class="field" data-to><span>Hacia</span><select class="input" name="to_account_id"></select></label>
-        <label class="field" data-cat><span>Categoría</span><select class="input" name="category_id"></select></label>
+        <label class="field" data-to><span>Hacia la cuenta</span><select class="input" name="to_account_id"></select></label>
       </div>
-      <label class="field hidden" data-newcat><span>Nueva categoría</span><input class="input" name="new_category" placeholder="Nombre"></label>
+      <label class="field" data-cat><span>Categoría</span><select class="input" name="category_id"></select></label>
+      <label class="field hidden" data-newcat><span>Nombre de la categoría nueva</span><input class="input" name="new_category" placeholder="Nombre"></label>
       <div class="row-2">
         <label class="field" data-toamt><span data-toamtlabel>Recibido</span><input class="input num" name="to_amount" inputmode="decimal" value="${esc(s.to_amount)}"></label>
         <label class="field" data-usd><span>Equivalente en USD</span><input class="input num" name="amount_usd" inputmode="decimal" value="${esc(s.amount_usd)}"></label>
       </div>
-      <div class="row-2">
-        <label class="field"><span>Persona</span><select class="input" name="person_id"></select></label>
-        <label class="field hidden" data-newperson><span>Nueva persona</span><input class="input" name="new_person" placeholder="Nombre"></label>
-      </div>
-      <div class="row-2">
-        <label class="field"><span>Fecha</span><input class="input" type="date" name="date" value="${esc(s.date)}"></label>
+      <label class="field"><span>Fecha</span><input class="input" type="date" name="date" value="${esc(s.date)}"></label>
+      <details class="more"${optional ? " open" : ""}><summary>Más detalles (persona, hora, notas)</summary>
+        <div class="row-2">
+          <label class="field"><span data-personlabel>Persona</span><select class="input" name="person_id"></select></label>
+          <label class="field hidden" data-newperson><span>Nombre de la persona nueva</span><input class="input" name="new_person" placeholder="Nombre"></label>
+        </div>
         <label class="field"><span>Hora (opcional)</span><input class="input" type="time" name="time" value="${esc(s.time)}"></label>
-      </div>
-      <label class="field"><span>Notas</span><textarea class="input" name="notes" rows="2">${esc(s.notes)}</textarea></label>
-      <label class="switch" data-report><span>Contar en reportes de gasto/ingreso</span><input type="checkbox" name="counts"></label>
+        <label class="field"><span>Notas</span><textarea class="input" name="notes" rows="2">${esc(s.notes)}</textarea></label>
+        <label class="switch" data-report><span>Contar en los reportes</span><input type="checkbox" name="counts"></label>
+      </details>
       ${m?.archived ? `<label class="switch"><span>Archivado</span><input type="checkbox" name="archived" checked></label>` : ""}
       ${m?.raw_text && m.source !== "notion" ? `<p class="hint">Escrito: “${esc(m.raw_text)}”</p>` : ""}
       ${m?.source === "notion" ? `<p class="hint">Importado${m.raw_text && m.raw_text !== m.description ? ` · “${esc(m.raw_text)}”` : ""}</p>` : ""}
@@ -202,10 +216,16 @@ export function openEditor(movement, preset = {}) {
         const two = TWO_LEGS.has(s.type), flow = s.type === "gasto" || s.type === "ingreso";
         const from = account(el("account_id").value) ?? account(s.account_id);
         const to = account(el("to_account_id").value);
-        $$("[data-type]", body).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.type === s.type)));
+        $$("[data-kind]", body).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === s.kind)));
+        const mover = s.kind === "mover";
+        $("[data-kindhint]", body).textContent = mover
+          ? (s.person_id ? "Cambio con otra persona: el dinero sale de una cuenta y entra en otra." : "Pasas dinero de una de tus cuentas a otra. Si es un cambio con otra persona, elígela en «Más detalles».")
+          : "";
+        $("[data-other]", body).classList.toggle("hidden", s.kind !== "otro");
+        $("[data-personlabel]", body).textContent = mover ? "Con quién (si es un cambio)" : "Persona";
         $("[data-ccy]", body).textContent = from?.currency === "EUR" ? "€" : from?.currency === "VES" ? "Bs" : "$";
-        $("[data-signhint]", body).textContent = SIGNED.has(s.type) ? "Positivo = entra a la cuenta · negativo = sale" : "";
-        $("[data-fromlabel]", body).textContent = two ? "Desde" : "Cuenta";
+        $("[data-signhint]", body).textContent = SIGNED.has(s.type) ? "Con + entra dinero a la cuenta; con − sale." : "";
+        $("[data-fromlabel]", body).textContent = two ? "Desde la cuenta" : "Cuenta";
         $("[data-to]", body).classList.toggle("hidden", !two);
         $("[data-cat]", body).classList.toggle("hidden", !flow);
         $("[data-newcat]", body).classList.toggle("hidden", !(flow && el("category_id").value === "__new"));
@@ -223,10 +243,10 @@ export function openEditor(movement, preset = {}) {
       sync();
 
       $(".seg", body).addEventListener("click", (e) => {
-        const b = e.target.closest("[data-type]");
+        const b = e.target.closest("[data-kind]");
         if (!b) return;
         const wasFlowKind = s.type === "ingreso" ? "ingreso" : "gasto";
-        s.type = b.dataset.type;
+        s.kind = b.dataset.kind;
         if ((s.type === "ingreso" ? "ingreso" : "gasto") !== wasFlowKind) { s.category_id = ""; fillCategories(); }
         el("counts").checked = s.type === "gasto" || s.type === "ingreso";
         sync();
@@ -234,6 +254,8 @@ export function openEditor(movement, preset = {}) {
       f.addEventListener("change", (e) => {
         if (e.target.name === "account_id") s.account_id = e.target.value;
         if (e.target.name === "to_account_id") s.to_account_id = e.target.value;
+        if (e.target.name === "person_id") s.person_id = e.target.value;
+        if (e.target.name === "other") s.other = e.target.value;
         sync();
         if (e.target.value === "__new") (e.target.name === "category_id" ? el("new_category") : el("new_person")).focus();
       });
@@ -264,7 +286,9 @@ export function openEditor(movement, preset = {}) {
           const time = el("time").value;
           const payload = {
             type: s.type,
-            description: el("description").value.trim() || TYPE_LABEL[s.type],
+            description: el("description").value.trim() || (two
+              ? (person_id && person_id !== "__new" ? `Cambio con ${meta.people.find((x) => x.id === person_id)?.name ?? "persona"}` : `${account(el("account_id").value)?.name} → ${account(el("to_account_id").value)?.name ?? "…"}`)
+              : TYPE_LABEL[s.type]),
             amount: SIGNED.has(s.type) ? raw : Math.abs(raw),
             account_id: el("account_id").value,
             to_account_id: two ? el("to_account_id").value || null : null,
