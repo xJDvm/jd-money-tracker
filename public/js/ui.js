@@ -59,7 +59,7 @@ export function dayLabel(iso, today) {
 }
 export const timeOf = (iso) => (iso.length > 10 ? iso.slice(11, 16) : "");
 
-export const TYPE_LABEL = { gasto: "Gasto", ingreso: "Ingreso", transferencia: "Transferencia", cambio_p2p: "Cambio", ajuste: "Ajuste", saldo_inicial: "Saldo inicial", prestamo: "Préstamo" };
+export const TYPE_LABEL = { gasto: "Gasto", ingreso: "Ingreso", transferencia: "Entre mis cuentas", cambio_p2p: "Cambio con persona", ajuste: "Ajuste", saldo_inicial: "Saldo inicial", prestamo: "Préstamo" };
 export const GROUP_LABEL = { necesidad: "Necesidad", deseo: "Deseo", ahorro_inversion: "Ahorro e inversión" };
 
 // ---------- Íconos (trazo 1.75, 24px) ----------
@@ -70,6 +70,7 @@ const P = {
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  filter: '<path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   left: '<path d="m15 18-6-6 6-6"/>',
   right: '<path d="m9 18 6-6-6-6"/>',

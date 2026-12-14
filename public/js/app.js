@@ -77,7 +77,7 @@ function shell() {
   app.innerHTML = `
     <nav class="sidebar" aria-label="Principal">
       <div class="brand"><span class="brand-mark">${icon("wallet")}</span> Money Tracker</div>
-      <button class="btn btn-primary add-btn press" data-add>${icon("plus")} Registrar</button>
+      <button class="btn btn-primary add-btn press" data-add>${icon("plus")} Registrar movimiento</button>
       ${NAV.map(([href, label, ic]) => `<a class="nav-link" href="${href}" data-link>${icon(ic)} ${label}<span class="nav-dot" data-dot="${href}"></span></a>`).join("")}
     </nav>
     <main class="main" id="view" tabindex="-1"></main>
@@ -96,6 +96,15 @@ function updateBadges() {
     d.textContent = n > 99 ? "99+" : String(n);
     d.classList.toggle("hidden", !n);
   });
+}
+
+// Ajustes siempre al alcance en móvil: un engranaje en la cabecera de cada pantalla (en escritorio está en la barra lateral).
+function addSettingsLink(view, route) {
+  if (route.view === "settings") return;
+  const bar = view.querySelector(".topbar");
+  if (bar && !bar.querySelector('a[href="/ajustes"]')) {
+    bar.insertAdjacentHTML("beforeend", `<a class="btn btn-icon" href="/ajustes" data-link aria-label="Ajustes">${icon("gear")}</a>`);
+  }
 }
 
 // ---------- Router ----------
@@ -156,6 +165,7 @@ async function render({ scroll = "top", soft = false } = {}) {
     if (soft) { cleanup?.(); cleanup = null; }
     root.replaceChildren(next);
     root.removeAttribute("aria-busy");
+    addSettingsLink(next, route);
   };
   try {
     const result = mod.render(next, { navigate, params: route.params, mode: route.mode });
