@@ -60,7 +60,7 @@ export function movementRow(m) {
   </button>`;
 }
 
-/** Lista agrupada por día, con el gasto neto del día a la derecha. */
+/** Lista agrupada por día: el gasto neto del día a la derecha y una barra con su peso frente al día más caro de la lista. */
 export function groupedList(items) {
   if (!items.length) return "";
   const days = new Map();
@@ -68,9 +68,11 @@ export function groupedList(items) {
     const d = m.occurred_at.slice(0, 10);
     days.set(d, [...(days.get(d) ?? []), m]);
   }
-  return [...days.entries()].map(([d, ms]) => {
-    const spent = ms.filter((m) => m.type === "gasto" && !m.excluded).reduce((s, m) => s + Math.abs(m.legs.reduce((a, l) => a + (l.amount_usd ?? 0), 0)), 0);
-    return `<div class="day-head"><span>${esc(dayLabel(d, today()))}</span><span class="num">${spent ? money(-spent) : ""}</span></div>
-      <div class="list">${ms.map(movementRow).join("")}</div>`;
-  }).join("");
+  const spentOf = (ms) => ms.filter((m) => m.type === "gasto" && !m.excluded).reduce((s, m) => s + Math.abs(m.legs.reduce((a, l) => a + (l.amount_usd ?? 0), 0)), 0);
+  const groups = [...days.entries()].map(([d, ms]) => [d, ms, spentOf(ms)]);
+  const max = Math.max(0, ...groups.map((g) => g[2]));
+  return groups.map(([d, ms, spent]) => `<div class="day-head"><span>${esc(dayLabel(d, today()))}</span>
+      ${spent && max && groups.length > 1 ? `<span class="day-bar" aria-hidden="true"><i style="width:${Math.max(4, (spent / max) * 100).toFixed(1)}%"></i></span>` : ""}
+      <span class="num">${spent ? money(-spent) : ""}</span></div>
+    <div class="list">${ms.map(movementRow).join("")}</div>`).join("");
 }

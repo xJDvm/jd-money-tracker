@@ -490,6 +490,14 @@ describe("metas", () => {
     assert.equal((await api.put("/api/settings", { plan_targets: { necesidad: 60, deseo: 20, ahorro_inversion: 20 } })).status, 200);
     assert.equal((await api.get(`/api/plan?month=${MONTH}`)).body.targets.necesidad, 60);
   });
+
+  test("ajustes: ocultar cuentas en 0 se guarda y llega en meta", async () => {
+    assert.equal((await api.put("/api/settings", { hide_zero_accounts: "si" })).status, 400);
+    assert.equal((await api.put("/api/settings", { hide_zero_accounts: false })).status, 200);
+    assert.equal((await api.get("/api/meta")).body.settings.hide_zero_accounts, false);
+    assert.equal((await api.put("/api/settings", { hide_zero_accounts: true })).status, 200);
+    assert.equal((await api.get("/api/meta")).body.settings.hide_zero_accounts, true);
+  });
 });
 
 // ---------- exportación ----------

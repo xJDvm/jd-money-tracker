@@ -170,8 +170,13 @@ export async function updatePerson(req: Request, env: Env, id: string) {
 }
 
 export async function updateSettings(req: Request, env: Env) {
-  const b = await body<{ plan_targets?: Record<string, number> }>(req);
+  const b = await body<{ plan_targets?: Record<string, number>; hide_zero_accounts?: boolean }>(req);
   if (b.plan_targets !== undefined && (typeof b.plan_targets !== "object" || b.plan_targets === null)) throw bad("plan_targets inválido");
+  if (b.hide_zero_accounts !== undefined && typeof b.hide_zero_accounts !== "boolean") throw bad("hide_zero_accounts inválido");
+  if (b.hide_zero_accounts !== undefined) {
+    await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('hide_zero_accounts', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .bind(JSON.stringify(b.hide_zero_accounts)).run();
+  }
   if (b.plan_targets) {
     const t = b.plan_targets;
     const clean = Object.fromEntries(GROUPS.map((g) => [g, Math.max(0, Math.min(100, Math.round(Number(t[g]) || 0)))]));

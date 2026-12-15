@@ -59,7 +59,7 @@ export async function report(url: URL, env: Env) {
   if (!isMonth(month)) throw bad("month debe ser YYYY-MM");
   const first = shiftMonth(month, -11);
 
-  const [totals, prev, spend, target, byCat, byPerson, top, series, exchange] = await Promise.all([
+  const [totals, prev, spend, target, byCat, byPerson, top, series, exchange, daily] = await Promise.all([
     monthTotals(env, month),
     monthTotals(env, shiftMonth(month, -1)),
     groupSpend(env, month),
@@ -86,6 +86,12 @@ export async function report(url: URL, env: Env) {
       `SELECT COUNT(*) AS n, COALESCE(SUM(ABS((SELECT MIN(amount_usd_minor) FROM legs l WHERE l.movement_id = m.id))), 0) AS volume
        FROM movements m WHERE m.voided_at IS NULL AND m.type = 'cambio_p2p' AND ${IN_RANGE}`,
     ).bind(...range(month)).first<{ n: number; volume: number }>(),
+    // Por día (este mes y el anterior): ritmo de gasto acumulado y calendario de gasto diario.
+    env.DB.prepare(
+      `SELECT substr(f.occurred_at, 1, 10) AS day, COALESCE(SUM(CASE WHEN f.type = 'ingreso' THEN f.usd END), 0) AS inc,
+              COALESCE(SUM(CASE WHEN f.type = 'gasto' THEN f.usd END), 0) AS exp
+       FROM (${FLOW} AND ${IN_RANGE}) f GROUP BY day ORDER BY day`,
+    ).bind(...rangeBetween(shiftMonth(month, -1), month)).all<{ day: string; inc: number; exp: number }>(),
   ]);
 
   const byMonth = new Map(series.results.map((s) => [s.month, s]));
@@ -106,6 +112,7 @@ export async function report(url: URL, env: Env) {
     top_expenses: top.results.map((t) => ({ ...t, usd: t.usd / 100 })),
     series: months.map((m) => ({ month: m, ingresos: (byMonth.get(m)?.inc ?? 0) / 100, gastos: (byMonth.get(m)?.exp ?? 0) / 100 })),
     exchange: { count: exchange?.n ?? 0, volume: (exchange?.volume ?? 0) / 100, commission },
+    daily: daily.results.map((d) => ({ date: d.day, ingresos: (d.inc ?? 0) / 100, gastos: (d.exp ?? 0) / 100 })),
   });
 }
 

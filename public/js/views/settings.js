@@ -26,6 +26,7 @@ export async function render(root, { navigate }) {
           <span class="body"><span class="title"${a.active ? "" : ' style="color:var(--text-3)"'}>${esc(a.name)}</span>
             <span class="meta">${esc([a.currency, KIND[a.kind] ?? a.kind, a.active ? null : "inactiva"].filter(Boolean).join(" · "))}</span></span>
           <span class="amt num">${money(a.balance, a.currency)}</span></button>`).join("")}</div>
+      <label class="switch" style="margin-top:12px"><span>Ocultar en Inicio las cuentas en 0</span><input type="checkbox" data-hidezero${meta.settings?.hide_zero_accounts !== false ? " checked" : ""}></label>
       <p class="hint" style="margin:8px 4px 0">Los alias son las palabras con las que la captura rápida reconoce la cuenta ("binance", "cash"…).</p></div></details>
 
     <details class="fold"><summary><span>Categorías</span><span class="fold-hint">${cats("gasto").length + cats("ingreso").length} en total</span></summary><div class="fold-body">
@@ -63,6 +64,17 @@ export async function render(root, { navigate }) {
 
   loadPasskeys(root);
   loadPush(root);
+
+  $("[data-hidezero]", root)?.addEventListener("change", async (e) => {
+    const input = e.currentTarget, on = input.checked;
+    input.disabled = true;
+    try {
+      await api("/api/settings", { method: "PUT", body: { hide_zero_accounts: on } });
+      meta.settings = { ...meta.settings, hide_zero_accounts: on };
+      toast(on ? "Las cuentas en 0 ya no salen en Inicio" : "Inicio muestra todas las cuentas");
+    } catch (ex) { input.checked = !on; toastError(ex); }
+    input.disabled = false;
+  });
 
   root.addEventListener("click", async (e) => {
     const t = e.target.closest("[data-revoke],[data-pk],[data-addpk],[data-acc],[data-addacc],[data-cat],[data-addcat],[data-person],[data-addperson],[data-logout],[data-shortcut]");
