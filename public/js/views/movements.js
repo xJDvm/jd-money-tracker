@@ -1,6 +1,6 @@
 // Movimientos: búsqueda, filtros (en la URL), totales y lista paginada por día.
 // También sirve para /revisar (pendientes) y /cuentas/:id (detalle y cuadre de una cuenta).
-import { api, debounce, esc, guard, icon, money, monthLabel, openSheet, shiftMonth, toast, toastError, $ } from "../ui.js";
+import { api, debounce, esc, guard, hueOf, icon, money, monthLabel, openSheet, shiftMonth, toast, toastError, $ } from "../ui.js";
 import { account, currentMonth, dataChanged, groupedList, loadMeta, state } from "../state.js";
 
 const TYPE_FILTERS = [
@@ -34,21 +34,32 @@ export async function render(root, { navigate, params, mode }) {
   }));
 
   const title = mode === "review" ? "Por revisar" : acc ? acc.name : "Movimientos";
+  const QUICK = [["", "Todo"], ["gasto", "Gastos"], ["ingreso", "Ingresos"], ["transferencia,cambio_p2p", "Entre cuentas"], ["ajuste,saldo_inicial,prestamo", "Ajustes"]];
+  const chips = activeFilters.filter((a) => a.key !== "type");
+  const usdLike = acc && (acc.currency === "USD" || acc.currency === "USDT");
   root.innerHTML = `
     <header class="topbar">
       ${mode ? `<button class="btn btn-icon" data-back aria-label="Volver">${icon("left")}</button>` : ""}
       <h1>${esc(title)}</h1>
-      ${acc ? `<button class="btn btn-sm" data-reconcile>${icon("scale")} Corregir saldo</button>` : ""}
     </header>
-    ${acc ? `<section class="hero" style="padding-top:0"><div class="label">Saldo · ${esc(acc.currency)}</div><div class="value num">${money(acc.balance, acc.currency)}</div>
-      ${acc.usd_incomplete ? `<p class="hint">Hay movimientos sin equivalente en USD.</p>` : ""}</section>` : ""}
-    ${mode === "review" ? `<p class="muted" style="margin:0 4px 12px">A estos les falta un dato (categoría, tasa o la otra cuenta). Toca uno para completarlo.</p>` : ""}
-    <label class="search">${icon("search")}<input type="search" placeholder="Buscar por descripción o nota" value="${esc(f.q ?? "")}" data-q enterkeyhint="search" aria-label="Buscar movimientos" autocomplete="off"></label>
-    <div class="chips">
-      <button class="btn btn-sm" data-filters>${icon("filter")} Filtros${activeFilters.length ? ` · ${activeFilters.length}` : ""}</button>
-      ${activeFilters.map((a) => `<button class="chip" aria-pressed="true" data-clear="${a.key}" aria-label="Quitar filtro: ${esc(a.label)}">${esc(a.label)} ${icon("x")}</button>`).join("")}
+    ${acc ? `<section class="acct-hero" style="--h:${hueOf(acc.name)}">
+        <div class="ah-top"><span class="eyebrow">Saldo · ${esc(acc.currency)}${acc.kind === "por_cobrar" ? " · por cobrar" : ""}</span>
+          <button class="btn btn-sm" data-reconcile>${icon("scale")} Corregir saldo</button></div>
+        <div class="ah-value num${acc.balance < 0 ? " neg" : ""}">${money(acc.balance, acc.currency)}</div>
+        ${!usdLike && acc.balance ? `<div class="ah-sub num">≈ ${money(acc.balance_usd)}</div>` : ""}
+        ${acc.usd_incomplete ? `<p class="hint">Hay movimientos sin equivalente en USD.</p>` : ""}</section>` : ""}
+    ${mode === "review" ? `<div class="callout">${icon("alert")}<p>A estos les falta un dato (categoría, tasa o la otra cuenta). Toca uno para completarlo.</p></div>` : ""}
+    <div class="mv-tools">
+      <label class="search">${icon("search")}<input type="search" placeholder="Buscar por descripción o nota" value="${esc(f.q ?? "")}" data-q enterkeyhint="search" aria-label="Buscar movimientos" autocomplete="off"></label>
+      <div class="quick" role="group" aria-label="Tipo de movimiento">
+        ${QUICK.map(([v, l]) => `<button type="button" class="qchip" data-type="${esc(v)}" aria-pressed="${(f.type ?? "") === v}">${esc(l)}</button>`).join("")}
+      </div>
+      <div class="chips">
+        <button class="btn btn-sm" data-filters>${icon("filter")} Filtros${chips.length ? ` · ${chips.length}` : ""}</button>
+        ${chips.map((a) => `<button class="chip" aria-pressed="true" data-clear="${a.key}" aria-label="Quitar filtro: ${esc(a.label)}">${esc(a.label)} ${icon("x")}</button>`).join("")}
+      </div>
     </div>
-    <div class="totals-bar" data-totals></div>
+    <section class="mv-sum" data-totals aria-label="Totales"><div class="skeleton" style="height:84px"></div></section>
     <div data-list><div class="skeleton" style="height:240px"></div></div>
     <div style="text-align:center;margin-top:14px"><button class="btn hidden" data-more>Cargar más</button></div>`;
 
@@ -59,6 +70,7 @@ export async function render(root, { navigate, params, mode }) {
   };
   root.querySelector("[data-back]")?.addEventListener("click", () => history.length > 1 ? history.back() : navigate("/"));
   root.querySelectorAll("[data-clear]").forEach((b) => b.addEventListener("click", () => setParam(b.dataset.clear, "")));
+  root.querySelectorAll("[data-type]").forEach((b) => b.addEventListener("click", () => setParam("type", b.dataset.type)));
   root.querySelector("[data-filters]").addEventListener("click", () => filtersSheet());
   function filtersSheet() {
     const select = (name, label) => `<label class="field"><span>${label}</span><select class="input" name="${name}">${optionsOf[name].map(([v, l]) => `<option value="${esc(v)}"${v === (f[name] ?? "") ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
@@ -127,10 +139,15 @@ export async function render(root, { navigate, params, mode }) {
     more.classList.toggle("hidden", !r.has_more);
     more.disabled = false;
     {
-      const t = r.totals;
-      $("[data-totals]", root).innerHTML = `<span><b class="num">${t.count}</b> ${t.count === 1 ? "movimiento" : "movimientos"}</span>
-        ${t.income ? `<span>Ingresos <b class="num pos">${money(t.income)}</b></span>` : ""}
-        ${t.expense ? `<span>Gastos <b class="num">${money(t.expense)}</b></span>` : ""}`;
+      const t = r.totals, flow = t.income + t.expense;
+      $("[data-totals]", root).innerHTML = `
+        <div class="ms-count"><b class="num">${t.count.toLocaleString("es-VE")}</b><small>${t.count === 1 ? "movimiento" : "movimientos"}</small></div>
+        <div class="ms-flow">
+          <div class="ms-nums">${t.income ? `<span><small><i class="dot in"></i>Ingresos</small><b class="num pos">${money(t.income, "USD", { cents: t.income < 1000 })}</b></span>` : ""}
+            ${t.expense ? `<span><small><i class="dot out"></i>Gastos</small><b class="num">${money(t.expense, "USD", { cents: t.expense < 1000 })}</b></span>` : ""}
+            ${!flow ? `<span><small>Ingresos y gastos</small><b class="num faint">—</b></span>` : ""}</div>
+          ${t.income && t.expense ? `<div class="splitbar" role="img" aria-label="Ingresos ${money(t.income)} frente a gastos ${money(t.expense)}"><i class="in" style="flex-grow:${t.income}"></i><i class="out" style="flex-grow:${t.expense}"></i></div>` : ""}
+        </div>`;
     }
   };
   const fail = (e) => { listEl.removeAttribute("aria-busy"); more.disabled = false; toastError(e); };
