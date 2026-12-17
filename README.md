@@ -178,11 +178,12 @@ Until `DEPLOY_ENABLED` is `true` the deploy job is skipped, so a fork or a fresh
 
 - All SQL uses bound parameters; all dynamic HTML in the front end goes through an escaping helper.
 - HMAC-signed `HttpOnly; SameSite=Strict; Secure` session cookie; constant-time comparisons for secrets.
-- Failed-login limiter per IP (password and passkey), single-use WebAuthn challenges with a 5-minute TTL.
+- Failed-attempt limiter per IP (password, passkey and bearer token), single-use WebAuthn challenges with a 5-minute TTL.
+- Writes from another origin are rejected (`Origin` check on top of `SameSite=Strict`).
 - `Content-Security-Policy` with no inline scripts, plus `X-Frame-Options`, `nosniff`, a strict `Referrer-Policy` and HSTS.
 - Secrets live only in Cloudflare secrets or in a git-ignored `.dev.vars`. See [docs/auditoria-2026-12.md](docs/auditoria-2026-12.md) (in Spanish) for the audit that led to the hardening.
 
-If you find a vulnerability, please open a private security advisory on the repository instead of a public issue.
+If you find a vulnerability, please follow [SECURITY.md](SECURITY.md) and report it privately instead of opening a public issue.
 
 ## Customising
 
