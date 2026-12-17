@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "typescript": "^5.6.3",
-    "wrangler": "^4.42.0"
+    "wrangler": "^4.173.1"
   },
   "dependencies": {
     "@simplewebauthn/server": "^13.3.3"
