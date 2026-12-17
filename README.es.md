@@ -123,11 +123,12 @@ Mientras `DEPLOY_ENABLED` no sea `true`, el job de despliegue se omite: un fork 
 
 - SQL siempre con parámetros; el HTML dinámico del frontend pasa por una función de escape.
 - Cookie de sesión firmada con HMAC (`HttpOnly; SameSite=Strict; Secure`) y comparaciones en tiempo constante.
-- Límite de intentos fallidos por IP, retos WebAuthn de un solo uso con vigencia de 5 minutos.
+- Límite de intentos fallidos por IP (contraseña, passkey y token Bearer), retos WebAuthn de un solo uso con vigencia de 5 minutos.
+- Las escrituras desde otro origen se rechazan (comprobación de `Origin`, además de `SameSite=Strict`).
 - CSP sin scripts en línea, `X-Frame-Options`, `nosniff`, `Referrer-Policy` y HSTS.
 - Los secretos viven solo en los secretos de Cloudflare o en `.dev.vars` (ignorado por git). La auditoría que originó el endurecimiento está en [docs/auditoria-2026-12.md](docs/auditoria-2026-12.md).
 
-Si encuentras una vulnerabilidad, abre un aviso de seguridad privado en el repositorio en vez de un issue público.
+Si encuentras una vulnerabilidad, sigue [SECURITY.md](SECURITY.md) y repórtala en privado en vez de abrir un issue público.
 
 ## Estructura
 

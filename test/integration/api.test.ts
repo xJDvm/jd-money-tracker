@@ -2,7 +2,7 @@
 // Correr: npm run test:api
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { Client, PASSWORD, TOKEN, startServer } from "./server.ts";
+import { BASE, Client, PASSWORD, TOKEN, startServer } from "./server.ts";
 
 let server: Awaited<ReturnType<typeof startServer>>;
 const api = new Client();
@@ -69,6 +69,21 @@ describe("autenticación y sesión", () => {
   test("Bearer token del Atajo", async () => {
     assert.equal((await new Client({ authorization: `Bearer ${TOKEN}` }).get("/api/meta")).status, 200);
     assert.equal((await new Client({ authorization: "Bearer otro" }).get("/api/meta")).status, 401);
+  });
+
+  test("escritura desde otro origen: 403; mismo origen o sin Origin: pasa", async () => {
+    const evil = await api.req("POST", "/api/categories", { name: "csrf", kind: "gasto" }, { origin: "https://evil.example" });
+    assert.equal(evil.status, 403);
+    const same = await api.req("POST", "/api/movements/x/confirm", {}, { origin: new URL(BASE).origin });
+    assert.equal(same.status, 404); // pasó el filtro de origen (el movimiento no existe)
+    assert.equal((await api.req("GET", "/api/meta", undefined, { origin: "https://evil.example" })).status, 200); // lecturas: CORS ya las protege
+  });
+
+  test("token Bearer incorrecto cuenta como intento fallido", async () => {
+    const ip = { "cf-connecting-ip": "10.1.0.9" };
+    for (let i = 0; i < 10; i++) assert.equal((await new Client({ ...ip, authorization: "Bearer malo" }).get("/api/meta")).status, 401);
+    assert.equal((await new Client({ ...ip, authorization: `Bearer ${TOKEN}` }).get("/api/meta")).status, 429);
+    assert.equal((await new Client({ "cf-connecting-ip": "10.1.0.10", authorization: `Bearer ${TOKEN}` }).get("/api/meta")).status, 200);
   });
 
   test("JSON inválido o que no es objeto: 400 claro", async () => {
@@ -241,6 +256,7 @@ describe("movimientos", () => {
     assert.ok(all.body.items.length >= 6);
     const q = await api.get(`/api/movements?q=sueldo`);
     assert.equal(q.body.items.length, 1);
+    assert.equal((await api.get(`/api/movements?q=${encodeURIComponent("%")}`)).body.items.length, 0, "% se busca literal, no como comodín");
     assert.equal(q.body.totals.income, 1000);
     const byAcc = await api.get(`/api/movements?account=euros`);
     assert.equal(byAcc.body.items.length, 1);

@@ -1,22 +1,19 @@
 // Money Tracker Worker: API (/api/*) + app web estática (./public, servida por Assets).
 import {
-  createAccount, createCategory, createPerson, meta, reconcile, updateAccount, updateCategory, updatePerson, updateSettings,
+  balances, createAccount, createCategory, createPerson, meta, reconcile, updateAccount, updateCategory, updatePerson, updateSettings,
 } from "./catalog";
+import { exportCsv } from "./export";
+import { createFixed, payFixed, unpayFixed, updateFixed, upcomingHandler } from "./fixed";
 import {
-  HttpError, assertNotLocked, body, clearCookie, clearFailures, clientIp, isAuthorized, json, recordFailure, revokeSessions, safeEqual, sessionCookie,
-  withSecurityHeaders, type Env,
+  HttpError, assertNotLocked, bearerOf, body, clearCookie, clearFailures, clientIp, isAuthorized, isCrossOriginWrite, json, recordFailure,
+  revokeSessions, safeEqual, sessionCookie, withSecurityHeaders, type Env,
 } from "./lib";
 import {
   capture, confirmMovement, createHandler, getMovement, listMovements, setCategory, setVoided, updateHandler,
 } from "./movements";
-import {
-  contributeGoal, createGoal, plan, report, updateGoal,
-} from "./reports";
-import { balancesQuery } from "./catalog";
-import { exportCsv } from "./export";
-import { createFixed, payFixed, unpayFixed, updateFixed, upcomingHandler } from "./fixed";
-import { pushKey, pushTest, remindersHandler, runReminders, subscribePush, unsubscribePush } from "./push";
 import { available, deletePasskey, listPasskeys, loginOptions, loginVerify, registerOptions, registerVerify } from "./passkeys";
+import { pushKey, pushTest, remindersHandler, runReminders, subscribePush, unsubscribePush } from "./push";
+import { contributeGoal, createGoal, plan, report, updateGoal } from "./reports";
 
 export type { Env };
 
@@ -33,13 +30,7 @@ const routes: [string, RegExp, Handler][] = [
   ["POST", /^\/api\/movements\/([\w-]+)\/restore$/, (_r, env, _u, [id]) => setVoided(env, id, false)],
   ["POST", /^\/api\/movements\/([\w-]+)\/category$/, (r, env, _u, [id]) => setCategory(r, env, id)],
   ["POST", /^\/api\/movements\/([\w-]+)\/confirm$/, (_r, env, _u, [id]) => confirmMovement(env, id)],
-  ["GET", /^\/api\/balances$/, async (_r, env) => {
-    const accounts = await balancesQuery(env);
-    const usd = accounts.filter((a) => a.active && a.kind !== "por_cobrar").reduce((s, a) => s + a.balance_usd, 0);
-    const message = accounts.filter((a) => a.active).map((a) => `${a.name}: ${a.currency === "EUR" ? "€" : "$"}${a.balance.toFixed(2)}`).join("\n")
-      + `\nTotal: $${usd.toFixed(2)}`;
-    return json({ ok: true, accounts, total_usd: usd, message });
-  }],
+  ["GET", /^\/api\/balances$/, (_r, env) => balances(env)],
   ["POST", /^\/api\/accounts$/, (r, env) => createAccount(r, env)],
   ["PATCH", /^\/api\/accounts\/([\w-]+)$/, (r, env, _u, [id]) => updateAccount(r, env, id)],
   ["POST", /^\/api\/accounts\/([\w-]+)\/reconcile$/, (r, env, _u, [id]) => reconcile(r, env, id)],
@@ -89,13 +80,14 @@ export default {
 
 async function api(req: Request, env: Env, url: URL, path: string): Promise<Response> {
   const secure = url.protocol === "https:";
+  const ip = clientIp(req);
   try {
     if (path === "/api/health") return json({ ok: true });
+    if (isCrossOriginWrite(req, url)) throw new HttpError(403, "Origen no permitido");
 
     if (path === "/api/login" && req.method === "POST") {
       const { password } = await body<{ password?: unknown }>(req);
       if (!env.APP_PASSWORD) throw new HttpError(503, "La contraseña de la app no está configurada");
-      const ip = clientIp(req);
       await assertNotLocked(env, ip);
       if (typeof password !== "string" || !password || password.length > 200 || !(await safeEqual(password, env.APP_PASSWORD))) {
         await recordFailure(env, ip); // cuenta el intento y frena (fuerza bruta)
@@ -110,7 +102,11 @@ async function api(req: Request, env: Env, url: URL, path: string): Promise<Resp
     if (path === "/api/passkey/login" && req.method === "POST") return await loginVerify(req, env, url, secure);
     if (path === "/api/logout" && req.method === "POST") return json({ ok: true }, 200, { "set-cookie": clearCookie(secure) });
 
+    // Un token Bearer incorrecto cuenta como intento fallido, igual que una contraseña incorrecta.
+    const bearer = bearerOf(req);
+    if (bearer) await assertNotLocked(env, ip);
     const authed = await isAuthorized(req, env);
+    if (bearer && !authed) await recordFailure(env, ip);
     if (path === "/api/session") return json({ ok: true, authenticated: authed });
     if (!authed) throw new HttpError(401, "No autorizado");
 

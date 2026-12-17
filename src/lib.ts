@@ -161,8 +161,21 @@ export async function revokeSessions(env: Env) {
   return Number(row);
 }
 
+/** Token Bearer enviado en la petición (Atajo / integraciones), o null. */
+export const bearerOf = (req: Request) => req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || null;
+
+/**
+ * Defensa CSRF adicional a SameSite=Strict: una escritura enviada por un navegador desde otro origen se rechaza.
+ * Los navegadores siempre mandan `Origin` en POST/PUT/PATCH/DELETE; el Atajo y los scripts no lo mandan (y usan Bearer).
+ */
+export function isCrossOriginWrite(req: Request, url: URL) {
+  if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return false;
+  const origin = req.headers.get("origin");
+  return origin !== null && origin !== url.origin;
+}
+
 export async function isAuthorized(req: Request, env: Env) {
-  const bearer = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  const bearer = bearerOf(req);
   if (bearer && env.CAPTURE_TOKEN && (await safeEqual(bearer, env.CAPTURE_TOKEN))) return true;
   const cookie = req.headers.get("cookie")?.split(/;\s*/).find((c) => c.startsWith(COOKIE + "="))?.slice(COOKIE.length + 1);
   if (!cookie || !env.APP_PASSWORD) return false;
@@ -171,7 +184,8 @@ export async function isAuthorized(req: Request, env: Env) {
   return safeEqual(sig, await hmac(sessionKey(env), signedData(exp, await sessionVersion(env))));
 }
 
-// ---------- Límite de intentos de login (fuerza bruta) ----------
+// ---------- Límite de intentos (fuerza bruta) ----------
+// Cuenta los fallos de contraseña, de passkey y de token Bearer.
 // Tabla auth_attempts (migración 0004): un registro por intento FALLIDO, por IP, en una ventana de 15 min.
 // Si la tabla aún no existe (migración sin aplicar) no bloquea el login: solo lo registra en el log.
 

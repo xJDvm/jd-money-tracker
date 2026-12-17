@@ -192,7 +192,11 @@ export async function listMovements(url: URL, env: Env) {
   if (sp.get("type")) add("m.type IN (SELECT value FROM json_each(?))", JSON.stringify(sp.get("type")!.split(",")));
   if (sp.get("status")) add("m.status = ?", sp.get("status"));
   const q = sp.get("q")?.trim();
-  if (q) add("(m.description LIKE ? OR m.notes LIKE ? OR m.raw_text LIKE ?)", `%${q}%`, `%${q}%`, `%${q}%`);
+  if (q) {
+    // % y _ se buscan literalmente (no como comodines de LIKE).
+    const like = `%${q.slice(0, 100).replace(/[\\%_]/g, "\\$&")}%`;
+    add("(m.description LIKE ? ESCAPE '\\' OR m.notes LIKE ? ESCAPE '\\' OR m.raw_text LIKE ? ESCAPE '\\')", like, like, like);
+  }
 
   const limit = Math.min(Math.max(Number(sp.get("limit")) || 50, 1), 200);
   const offset = Math.max(Number(sp.get("offset")) || 0, 0);

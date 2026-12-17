@@ -25,9 +25,18 @@ backups/
 
 # Sistema / editor
 .DS_Store
-.claude/
 .idea/
 .vscode/
+
+# Herramientas locales de asistentes de IA (configuración personal, no del proyecto)
+.claude/
+.agents/
+.codex/
+.impeccable/
+.github/agents/
+.github/hooks/
+.github/skills/
+skills-lock.json
 
 # Generado en CI por scripts/render-wrangler.mjs
 wrangler.ci.jsonc

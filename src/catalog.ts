@@ -25,6 +25,15 @@ export async function balancesQuery(env: Env) {
   }));
 }
 
+/** Saldos por cuenta, total en USD (sin cuentas por cobrar) y un resumen en texto para el Atajo. */
+export async function balances(env: Env) {
+  const accounts = await balancesQuery(env);
+  const active = accounts.filter((a) => a.active);
+  const totalUsd = active.filter((a) => a.kind !== "por_cobrar").reduce((s, a) => s + a.balance_usd, 0);
+  const message = [...active.map((a) => `${a.name}: ${a.currency === "EUR" ? "€" : "$"}${a.balance.toFixed(2)}`), `Total: $${totalUsd.toFixed(2)}`].join("\n");
+  return json({ ok: true, accounts, total_usd: totalUsd, message });
+}
+
 export async function meta(env: Env) {
   const [accounts, cats, people, settings, review] = await Promise.all([
     balancesQuery(env),
@@ -171,19 +180,22 @@ export async function updatePerson(req: Request, env: Env, id: string) {
 
 export async function updateSettings(req: Request, env: Env) {
   const b = await body<{ plan_targets?: Record<string, number>; hide_zero_accounts?: boolean }>(req);
+  // Se valida todo antes de escribir: o se guardan todos los cambios o ninguno.
   if (b.plan_targets !== undefined && (typeof b.plan_targets !== "object" || b.plan_targets === null)) throw bad("plan_targets inválido");
   if (b.hide_zero_accounts !== undefined && typeof b.hide_zero_accounts !== "boolean") throw bad("hide_zero_accounts inválido");
-  if (b.hide_zero_accounts !== undefined) {
-    await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('hide_zero_accounts', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-      .bind(JSON.stringify(b.hide_zero_accounts)).run();
-  }
+  const writes: [string, unknown][] = [];
+  if (b.hide_zero_accounts !== undefined) writes.push(["hide_zero_accounts", b.hide_zero_accounts]);
   if (b.plan_targets) {
     const t = b.plan_targets;
     const clean = Object.fromEntries(GROUPS.map((g) => [g, Math.max(0, Math.min(100, Math.round(Number(t[g]) || 0)))]));
     const sum = Object.values(clean).reduce((a, n) => a + n, 0);
     if (sum !== 100) throw bad(`Los porcentajes deben sumar 100 (suman ${sum})`);
-    await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('plan_targets', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-      .bind(JSON.stringify(clean)).run();
+    writes.push(["plan_targets", clean]);
+  }
+  if (writes.length) {
+    await env.DB.batch(writes.map(([key, value]) =>
+      env.DB.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .bind(key, JSON.stringify(value))));
   }
   return json({ ok: true });
 }
