@@ -58,6 +58,49 @@ export function number(s: string): number | null {
   return null;
 }
 
+const WORD: Record<string, number> = {
+  un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15,
+  dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20, veintiun: 21, veintiuno: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25,
+  veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90,
+  cien: 100, ciento: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400, quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900,
+};
+/** "mil quinientos treinta y cinco" → 1535; `head` es la cifra de "5 mil…". null si no es un número bien dicho. */
+export function spoken(words: string, head = 0): number | null {
+  let total = 0, group = head, last = head ? 0 : 4, mil = false;
+  const list = words.split(" ");
+  for (const [i, w] of list.entries()) {
+    if (w === "y") { if (last !== 2 || !WORD[list[i + 1] ?? ""]) return null; continue; }
+    if (w === "mil") { if (mil) return null; total = (group || 1) * 1000; group = 0; last = 4; mil = true; continue; }
+    const v = WORD[w], rank = !v ? 9 : v >= 100 ? 3 : v >= 10 ? 2 : 1;
+    if (!v || rank >= last) return null;
+    group += v;
+    last = v >= 10 && v < 30 && v !== 20 ? 1 : rank;
+  }
+  return total + group;
+}
+const W = `(?:${[...Object.keys(WORD), "mil", "millon", "millones"].sort((a, b) => b.length - a.length).join("|")})`, RUN = `${W}(?: (?:y )?${W})*(?![\\p{L}\\d])`, BS = "(?:bs|bolivares|bolivar|bolos)";
+// Solo cuenta como monto si le sigue "bolívares" o "a/para": así "Ana Dos Santos" sigue siendo un nombre.
+const SPOKEN = new RegExp(`(?<![\\p{L}\\d.,])(?:(\\d{1,3}) )?(${RUN})(?: con (${RUN}))?(?=(?: de)? ${BS}\\b| (?:a|al|para) )`, "u");
+const CENTS = new RegExp(`(?<![\\d.,])(\\d+)( ${BS}\\b\\.?) con (?:(${RUN})|(\\d{1,2})(?!\\d))(?: centimos)?`, "u");
+
+/** Pasa a cifras el monto dicho en palabras. null si hay un número que no se entiende. */
+function digitsOf(t: string): string | null {
+  const splice = (m: RegExpMatchArray, s: string) => { t = t.slice(0, m.index) + s + t.slice(m.index! + m[0].length); };
+  for (let m; (m = fold(t).match(SPOKEN)); ) {
+    if (m[1] && m[2] === "mil" && !m[3]) { splice(m, String(Number(m[1]) * 1000)); continue; }
+    const n = spoken(m[2]!, Number(m[1] ?? 0)), c = m[3] ? spoken(m[3]) : 0;
+    if (n === null || c === null || c > 99) return null;
+    splice(m, c ? `${n},${String(c).padStart(2, "0")}` : String(n));
+  }
+  const m = fold(t).match(CENTS);
+  if (m) {
+    const c = m[3] ? spoken(m[3]) : Number(m[4]);
+    if (c === null || c > 99) return null;
+    splice(m, `${m[1]},${String(c).padStart(2, "0")}${m[2]}`);
+  }
+  return t;
+}
+
 export function parsePay(input: string): PayIntent {
   let t = input.normalize("NFC").replace(/\s+/g, " ").trim();
   const out: PayIntent = { amount: null, to: null, data: null, missing: [], save_as: null, concept: null, error: null };
@@ -74,6 +117,10 @@ export function parsePay(input: string): PayIntent {
   if (save) out.save_as = save.groups[0]!.replace(/[.\s]+$/, "").trim() || null;
   const concept = take(/\b(?:con |por )?concepto(?: de)?:? ([^,]+)/);
   if (concept) out.concept = concept.groups[0]!.trim();
+
+  const plain = digitsOf(t);
+  if (plain === null) { out.error = "No entendí bien el monto. Dilo así: 1500 bolívares."; return out; }
+  t = plain;
 
   if (/\$|\b(dolar|dolares|usd|usdt|euro|euros)\b/.test(fold(t))) { out.error = "Dime el monto en bolívares: no convierto dólares para pagar."; return out; }
 
