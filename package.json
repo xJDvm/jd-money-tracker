@@ -23,7 +23,7 @@
     "db:migrate:remote:personal": "wrangler d1 migrations apply money_tracker --remote -c wrangler.personal.jsonc"
   },
   "devDependencies": {
-    "typescript": "^5.6.3",
+    "typescript": "^7.0.2",
     "wrangler": "^4.42.0"
   },
   "dependencies": {
