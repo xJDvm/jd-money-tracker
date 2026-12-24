@@ -32,6 +32,16 @@ test("tipo de documento: V salvo que digas otro", () => {
   assert.equal(id("jurídico 123456789"), "J123456789");
   assert.equal(id("rif J-12345678-9"), "J123456789");
 });
+test("montos dichos en palabras", () => {
+  const all: Record<string, [number | null, string | null]> = {
+    "Cinco bolívares a Ana": [5, "Ana"], "págale cinco a Ana": [5, "Ana"], "un bolívar a Ana": [1, "Ana"],
+    "mil quinientos treinta y cinco bolívares para Ana": [1535, "Ana"], "dos mil a Ana": [2000, "Ana"], "5 mil quinientos bolívares a Ana": [5500, "Ana"], "5 mil a Ana": [5000, "Ana"],
+    "ciento veinticinco mil bs a Ana": [125000, "Ana"], "cinco con cincuenta bolívares a Ana": [5.5, "Ana"], "cinco bolívares con cinco céntimos a Ana": [5.05, "Ana"], "5 bolívares con 50 a Ana": [5.5, "Ana"],
+    "hazle un pago móvil de cinco bolívares a Ana Dos Santos": [5, "Ana Dos Santos"], "hazle un pago de 500 a Ana": [500, "Ana"], "pago a Ana Dos Santos de treinta bolívares": [30, "Ana Dos Santos"],
+  };
+  for (const [k, v] of Object.entries(all)) assert.deepEqual(pick(k), [...v, null], k);
+  for (const k of ["cinco cien bolívares a Ana", "dos millones quinientos mil bolívares a Ana", "5 cincuenta bolívares a Ana"]) assert.match(parsePay(k).error ?? "", /monto/, k);
+});
 test("ante la duda no adivina el monto", () => {
   assert.match(parsePay("10 dólares a andres").error!, /bolívares/);
   assert.match(parsePay("500 o 600 a andres").error!, /más de un número/);
@@ -47,5 +57,7 @@ test("buscar personas", () => {
   assert.deepEqual(names("andres"), ["Andrés Ng", "ANDRES NGUYEN"]);
   assert.deepEqual(names("gordo"), ["Luis Soto"]);
   assert.deepEqual(names("pedro"), []);
+  assert.deepEqual(matchPeople("yo ahorro", [{ name: "yoahorro" }, { name: "Yo Ahorro Mata" }]).map((x) => x.name), ["yoahorro"]);
+  assert.deepEqual(matchPeople("luissoto", p).map((x) => x.name), ["Luis Soto"]);
   assert.deepEqual(names("  "), []);
 });
