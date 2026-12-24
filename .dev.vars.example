@@ -5,3 +5,5 @@ CAPTURE_TOKEN=cambia-este-token-largo-y-aleatorio
 # VAPID_PUBLIC_KEY=
 # VAPID_PRIVATE_KEY=
 # VAPID_SUBJECT=  (opcional: por defecto, la dirección de la app)
+# Opcional: token del equipo que ejecuta los pagos móviles (distinto de CAPTURE_TOKEN). Ver bank/README.md.
+# BANK_AGENT_TOKEN=

@@ -5,6 +5,7 @@ export interface Env {
   ASSETS: Fetcher;
   CAPTURE_TOKEN: string;   // secreto: Atajo de iPhone / integraciones
   APP_PASSWORD: string;    // secreto: contraseña de la app web
+  BANK_AGENT_TOKEN?: string; // secreto opcional: equipo que ejecuta los pagos en el banco
   DEFAULT_ACCOUNT: string;
   TIMEZONE_OFFSET: string; // "-04:00"
   // Notificaciones (opcionales): claves VAPID en base64url. Ver scripts/vapid.mjs.
@@ -177,6 +178,11 @@ export function isCrossOriginWrite(req: Request, url: URL) {
 export async function isAuthorized(req: Request, env: Env) {
   const bearer = bearerOf(req);
   if (bearer && env.CAPTURE_TOKEN && (await safeEqual(bearer, env.CAPTURE_TOKEN))) return true;
+  return hasSession(req, env);
+}
+
+/** Solo la cookie de sesión: para lo que un token de Atajo robado no debe poder hacer. */
+export async function hasSession(req: Request, env: Env) {
   const cookie = req.headers.get("cookie")?.split(/;\s*/).find((c) => c.startsWith(COOKIE + "="))?.slice(COOKIE.length + 1);
   if (!cookie || !env.APP_PASSWORD) return false;
   const [exp, sig] = cookie.split(".");

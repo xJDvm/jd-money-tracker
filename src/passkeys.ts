@@ -35,6 +35,37 @@ async function consumeChallenge(env: Env, clientDataJSON: string, kind: "registr
 const list = (env: Env) => env.DB.prepare("SELECT * FROM passkeys ORDER BY created_at").all<PasskeyRow>().then((r) => r.results);
 const transports = (r: PasskeyRow) => (r.transports ? JSON.parse(r.transports) : undefined) as AuthenticatorTransportFuture[] | undefined;
 
+/** Verifica la firma del passkey (con Face ID obligatorio). Devuelve el nuevo contador o null si no es válida. */
+async function checkAssertion(url: URL, row: PasskeyRow, response: AuthenticationResponseJSON, expectedChallenge: string) {
+  const { origin, rpID } = rp(url);
+  try {
+    const r = await verifyAuthenticationResponse({
+      response, expectedChallenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
+      credential: { id: row.id, publicKey: isoBase64URL.toBuffer(row.public_key), counter: row.counter, transports: transports(row) },
+    });
+    return r.verified ? r.authenticationInfo.newCounter : null;
+  } catch (e) { console.error("passkey", e); return null; }
+}
+
+/** Opciones para firmar una acción concreta con un passkey ya registrado. */
+export async function approvalOptions(env: Env, url: URL) {
+  const keys = await list(env);
+  if (!keys.length) throw bad("Activa Face ID en Ajustes → Seguridad para poder aprobar pagos.");
+  return generateAuthenticationOptions({
+    rpID: rp(url).rpID, userVerification: "required", allowCredentials: keys.map((k) => ({ id: k.id, transports: transports(k) })),
+  });
+}
+export function challengeOf(response: AuthenticationResponseJSON | undefined): string {
+  if (typeof response?.id !== "string" || typeof response.response?.clientDataJSON !== "string") throw bad("Falta la respuesta del passkey");
+  try { return String(JSON.parse(isoBase64URL.toUTF8String(response.response.clientDataJSON)).challenge); } catch { throw bad("Respuesta de passkey inválida"); }
+}
+export async function verifyApproval(env: Env, url: URL, response: AuthenticationResponseJSON, challenge: string) {
+  const row = await env.DB.prepare("SELECT * FROM passkeys WHERE id = ?").bind(response.id).first<PasskeyRow>();
+  const counter = row ? await checkAssertion(url, row, response, challenge) : null;
+  if (counter === null) throw new HttpError(403, "No se pudo verificar tu identidad");
+  await env.DB.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?").bind(counter, localNow(env.TIMEZONE_OFFSET), row!.id).run();
+}
+
 // ---------- Públicas (antes de iniciar sesión) ----------
 
 export async function available(env: Env) {
@@ -65,16 +96,8 @@ export async function loginVerify(req: Request, env: Env, url: URL, secure: bool
   const fail = async (msg: string) => { await recordFailure(env, ip); return new HttpError(401, msg); };
   if (!row) throw await fail("Este passkey ya no está registrado. Entra con la contraseña y vuelve a activar Face ID.");
 
-  const { origin, rpID } = rp(url);
-  let verified = false, newCounter = row.counter;
-  try {
-    const r = await verifyAuthenticationResponse({
-      response, expectedChallenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
-      credential: { id: row.id, publicKey: isoBase64URL.toBuffer(row.public_key), counter: row.counter, transports: transports(row) },
-    });
-    verified = r.verified; newCounter = r.authenticationInfo.newCounter;
-  } catch (e) { console.error("passkey login", e); }
-  if (!verified) throw await fail("No se pudo verificar el passkey");
+  const newCounter = await checkAssertion(url, row, response, expectedChallenge);
+  if (newCounter === null) throw await fail("No se pudo verificar el passkey");
 
   await env.DB.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?").bind(newCounter, localNow(env.TIMEZONE_OFFSET), row.id).run();
   await clearFailures(env, ip);

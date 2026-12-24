@@ -18,6 +18,7 @@ export async function render(root, { navigate }) {
   root.innerHTML = `
     <header class="topbar"><h1>Ajustes</h1></header>
 
+    <div class="list" style="margin-bottom:14px"><a class="row" href="/pagos" data-link><span class="avatar">${icon("swap")}</span><span class="body"><span class="title">Pagos móviles</span><span class="meta">Contactos, aprobaciones y topes</span></span></a></div>
     <div class="folds">
     <details class="fold"><summary><span>Mis cuentas</span><span class="fold-hint">${meta.accounts.length} ${meta.accounts.length === 1 ? "cuenta" : "cuentas"}</span></summary><div class="fold-body"><button class="btn btn-sm" data-addacc>＋ Nueva cuenta</button>
       <div class="list">${meta.accounts.map((a) => `
@@ -235,7 +236,9 @@ function shortcutSheet() {
         <li><b>Obtener contenido de URL</b>: <code style="word-break:break-all">${esc(url)}</code>, método POST, encabezado <code>Authorization: Bearer TU_TOKEN</code>, cuerpo JSON con <code>text</code> = la entrada.</li>
         <li><b>Mostrar resultado</b> con el valor <code>message</code> del diccionario.</li>
       </ol>
-      <p>El token es el secreto <code>CAPTURE_TOKEN</code> que configuraste en Cloudflare. Escribe igual que en la captura rápida: <i>"12.5 almuerzo efectivo"</i>.</p></div>`,
+      <p>El token es el secreto <code>CAPTURE_TOKEN</code> que configuraste en Cloudflare. Escribe igual que en la captura rápida: <i>"12.5 almuerzo efectivo"</i>.</p>
+      <p><b>Pagos móviles:</b> crea otro atajo igual, llamado "Pago móvil", con la dirección <code style="word-break:break-all">${esc(location.origin)}/api/pay/orders</code>; muestra <code>message</code> y termina con <b>Abrir URL</b> usando <code>url</code> para aprobar con Face ID.</p>
+      <p><b>Código del banco:</b> un tercero, "Código del banco", con <code style="word-break:break-all">${esc(location.origin)}/api/pay/otp</code>.</p></div>`,
   });
 }
 
