@@ -1,6 +1,6 @@
 // Service worker mínimo: red primero para la app (siempre la versión más nueva), caché solo como respaldo sin conexión.
 // Nunca guarda /api: los datos financieros no se cachean en el dispositivo.
-const CACHE = "mt-shell-v9";
+const CACHE = "mt-shell-v11";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
@@ -35,7 +35,7 @@ self.addEventListener("push", (e) => {
       if (r.ok) n = { ...n, ...(await r.json()) };
     } catch {}
     await self.registration.showNotification(n.title, {
-      body: n.body, tag: "cobros", renotify: true, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url: n.url },
+      body: n.body, tag: n.url.startsWith("/pagos") ? "pagos" : "cobros", renotify: true, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url: n.url },
     });
   })());
 });

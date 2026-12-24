@@ -1,0 +1,32 @@
+# Uso: ver bank/README.md. Los datos quedan en personal/bank (ignorado por git) y en el volumen `profile`.
+name: money-tracker-bank
+services:
+  bank:
+    build: .
+    init: true
+    ports:
+      - "127.0.0.1:6080:6080"   # solo este equipo; nunca 0.0.0.0
+    environment:
+      BANK_URL: ${BANK_URL:-https://www30.mercantilbanco.com/login}
+      BANK_HOSTS: ${BANK_HOSTS:-mercantilbanco.com}
+      TZ: America/Caracas
+    # Como archivo y no como variable: `docker inspect` y los demás procesos muestran las variables.
+    secrets: [bank_credentials, bank_agent]
+    volumes:
+      - profile:/profile
+      - ../personal/bank:/data
+    shm_size: 1gb
+    mem_limit: 2g
+    pids_limit: 600
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      # El perfil seccomp de Docker impide el sandbox de Chromium, que protege más frente a una web maliciosa.
+      - seccomp=unconfined
+volumes:
+  profile:
+secrets:
+  bank_credentials:
+    file: ../personal/bank-credentials.env
+  bank_agent:
+    file: ../personal/bank-agent.env

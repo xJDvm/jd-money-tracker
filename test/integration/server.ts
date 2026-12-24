@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 
 export const PASSWORD = "clave-de-prueba";
 export const TOKEN = "token-de-prueba";
+export const AGENT_TOKEN = "agente-de-prueba";
 export const PORT = Number(process.env.MT_TEST_PORT ?? 8791);
 export const BASE = `http://localhost:${PORT}`;
 
@@ -24,8 +25,8 @@ export async function startServer() {
   // Cuentas de prueba (las migraciones ya no traen datos semilla).
   execFileSync(WRANGLER, ["d1", "execute", "money_tracker", "--local", "--persist-to", dir, "--file", join(ROOT, "test/fixtures/accounts.sql")], { cwd: ROOT, stdio: "pipe", env: { ...process.env, CI: "1" } });
   const child: ChildProcess = spawn(WRANGLER, [
-    "dev", "--port", String(PORT), "--persist-to", dir, "--assets", assets, "--show-interactive-dev-session=false", "--log-level", "error",
-    "--var", `APP_PASSWORD:${PASSWORD}`, "--var", `CAPTURE_TOKEN:${TOKEN}`,
+    "dev", "--port", String(PORT), "--inspector-port", String(PORT + 1000), "--persist-to", dir, "--assets", assets, "--show-interactive-dev-session=false", "--log-level", "error",
+    "--var", `APP_PASSWORD:${PASSWORD}`, "--var", `CAPTURE_TOKEN:${TOKEN}`, "--var", `BANK_AGENT_TOKEN:${AGENT_TOKEN}`,
     "--var", "DEFAULT_ACCOUNT:standby", "--var", "TIMEZONE_OFFSET:-04:00",
   ], { cwd: ROOT, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: "1" } });
   let log = "";

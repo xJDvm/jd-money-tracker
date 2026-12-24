@@ -95,35 +95,42 @@ export function registerPasskey() {
   });
 }
 
+/** Pide Face ID para unas opciones del servidor y devuelve la respuesta firmada, lista para enviar. */
+async function sign(o) {
+  const cred = await navigator.credentials.get({
+    publicKey: {
+      ...o,
+      challenge: toBytes(o.challenge),
+      allowCredentials: (o.allowCredentials ?? []).map((c) => ({ ...c, id: toBytes(c.id) })),
+    },
+  });
+  const r = cred.response;
+  return {
+    id: cred.id, rawId: toB64(cred.rawId), type: cred.type,
+    authenticatorAttachment: cred.authenticatorAttachment ?? undefined,
+    clientExtensionResults: cred.getClientExtensionResults(),
+    response: {
+      clientDataJSON: toB64(r.clientDataJSON),
+      authenticatorData: toB64(r.authenticatorData),
+      signature: toB64(r.signature),
+      userHandle: r.userHandle ? toB64(r.userHandle) : undefined,
+    },
+  };
+}
+
 /** Entra con el passkey del dispositivo. Devuelve false si se canceló. */
 export function loginWithPasskey() {
   return run(async () => {
-    const o = await takeOptions("login");
-    const cred = await navigator.credentials.get({
-      publicKey: {
-        ...o,
-        challenge: toBytes(o.challenge),
-        allowCredentials: (o.allowCredentials ?? []).map((c) => ({ ...c, id: toBytes(c.id) })),
-      },
-    });
-    const r = cred.response;
-    await api("/api/passkey/login", {
-      method: "POST",
-      body: {
-        response: {
-          id: cred.id, rawId: toB64(cred.rawId), type: cred.type,
-          authenticatorAttachment: cred.authenticatorAttachment ?? undefined,
-          clientExtensionResults: cred.getClientExtensionResults(),
-          response: {
-            clientDataJSON: toB64(r.clientDataJSON),
-            authenticatorData: toB64(r.authenticatorData),
-            signature: toB64(r.signature),
-            userHandle: r.userHandle ? toB64(r.userHandle) : undefined,
-          },
-        },
-      },
-    });
+    await api("/api/passkey/login", { method: "POST", body: { response: await sign(await takeOptions("login")) } });
     localStorage.setItem(LOCAL_FLAG, "1");
+    return true;
+  });
+}
+
+/** Aprueba un pago concreto con Face ID. `options` se pide antes del toque (Safari lo exige). False si se canceló. */
+export function approvePayment(id, options) {
+  return run(async () => {
+    await api(`/api/pay/orders/${id}/approve`, { method: "POST", body: { response: await sign(await options) } });
     return true;
   });
 }

@@ -13,7 +13,7 @@ const b64u = {
   dec: (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0)),
 };
 
-const configured = (env: Env) => !!(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
+export const configured = (env: Env) => !!(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
 
 /** JWT de VAPID (ES256) para el origen del servicio de push. */
 export async function vapidJwt(env: Env, endpoint: string, now = Math.floor(Date.now() / 1000), site: string | null = null) {
@@ -34,7 +34,7 @@ export async function vapidJwt(env: Env, endpoint: string, now = Math.floor(Date
 }
 
 /** Envía un aviso vacío a cada dispositivo; borra los que el servicio da por caducados. */
-async function sendAll(env: Env) {
+export async function sendAll(env: Env) {
   const [{ results }, site] = await Promise.all([
     env.DB.prepare("SELECT endpoint FROM push_subscriptions").all<{ endpoint: string }>(),
     env.DB.prepare("SELECT value FROM settings WHERE key = 'push_site'").first<string>("value"),
@@ -116,7 +116,18 @@ export async function reminderText(env: Env) {
   };
 }
 
-export const remindersHandler = async (env: Env) => json({ ok: true, ...(await reminderText(env)) });
+export const remindersHandler = async (env: Env) => json({ ok: true, ...((await payNotice(env)) ?? (await reminderText(env))) });
+
+/** Un pago que espera algo de ti tiene prioridad sobre los cobros. */
+async function payNotice(env: Env) {
+  const o = await env.DB.prepare(
+    `SELECT id, status, query, amount_minor, reference FROM pay_orders WHERE (status IN ('elegir','por_aprobar','codigo') AND expires_ms > ?)
+       OR (status = 'por_verificar' AND expires_ms > ?) OR (status = 'pagado' AND expires_ms > ?) ORDER BY expires_ms DESC LIMIT 1`,
+  ).bind(Date.now(), Date.now() - 10 * 60_000, Date.now() - 2 * 60_000).first<{ id: string; status: string; query: string; amount_minor: number; reference: string | null }>();
+  if (!o) return null;
+  const title = { elegir: "¿A quién le pago?", por_aprobar: "Aprueba el pago", codigo: "Falta el código del banco", por_verificar: "Verifica este pago", pagado: "✅ Pago hecho" }[o.status]!;
+  return { title, body: `${money(o.amount_minor / 100, "VES")} · ${o.query}${o.reference ? ` · Ref. ${o.reference}` : ""}`, url: `/pagos/${o.id}`, count: 1 };
+}
 
 /** Cron: registra los avisos nuevos (mañana / hoy) y, si hay alguno, despierta a los dispositivos. */
 export async function runReminders(env: Env) {

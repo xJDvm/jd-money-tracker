@@ -110,7 +110,12 @@ Every route except `/api/health`, `/api/login`, `/api/session` and `/api/passkey
 | GET / POST | `/api/movements` | List with filters, or create |
 | GET / PUT | `/api/movements/:id` | Read or edit |
 | POST | `/api/movements/:id/undo` · `/restore` · `/confirm` | Void, restore, or confirm a "to review" movement |
+| GET / POST | `/api/pay/orders`, `/api/pay/orders/:id` | Mobile payment orders (`{"text": "500 bs a ana"}`). Creating is allowed with the token; approving needs the app session and a passkey |
+| GET / POST / PUT / DELETE | `/api/pay/contacts` | Your own payee list, never copied to the bank |
+| POST | `/api/pay/otp` | Bank SMS code for the payment that is waiting for it |
+| POST | `/api/agent/*` | Only for the bank machine, with its own `BANK_AGENT_TOKEN` |
 | GET | `/api/balances` | Balance per account |
+| POST | `/api/bank/import` | Import bank movements into a VES account (idempotent; `dry_run` to preview). See `bank/README.md` |
 | POST / PATCH | `/api/accounts`, `/api/categories`, `/api/people` | Catalogues |
 | POST | `/api/accounts/:id/reconcile` | Adjust to the real balance |
 | GET | `/api/reports?month=YYYY-MM` · `/api/plan` | Reports and planning |

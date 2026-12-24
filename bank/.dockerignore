@@ -1,0 +1,13 @@
+*
+!entrypoint.sh
+!map.mjs
+!redact.mjs
+!policies/
+!mercantil.mjs
+!read.mjs
+!session.mjs
+!idle.mjs
+!match.mjs
+!tpago.mjs
+!agent-core.mjs
+!agent.mjs

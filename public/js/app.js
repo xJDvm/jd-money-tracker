@@ -11,13 +11,15 @@ const ROUTES = [
   { re: /^\/cuentas\/([\w-]+)$/, view: "movements", mode: "account", keys: ["id"], nav: "/" },
   { re: /^\/reportes$/, view: "reports", nav: "/reportes" },
   { re: /^\/plan$/, view: "plan", nav: "/plan" },
+  { re: /^\/pagos$/, view: "payments", nav: "/pagos" },
+  { re: /^\/pagos\/([\w-]+)$/, view: "payments", keys: ["id"], nav: "/pagos" },
   { re: /^\/ajustes$/, view: "settings", nav: "/ajustes" },
 ];
-const TITLES = { home: "Inicio", movements: "Movimientos", reports: "Reportes", plan: "Plan", settings: "Ajustes" };
+const TITLES = { home: "Inicio", movements: "Movimientos", reports: "Reportes", plan: "Plan", payments: "Pagos", settings: "Ajustes" };
 // Rutas antiguas que ahora viven en otra pantalla.
 const MOVED = { "/suscripciones": "/plan" };
 const NAV = [
-  ["/", "Inicio", "home"], ["/movimientos", "Movimientos", "list"], ["/reportes", "Reportes", "chart"], ["/plan", "Plan", "target"], ["/ajustes", "Ajustes", "gear"],
+  ["/", "Inicio", "home"], ["/movimientos", "Movimientos", "list"], ["/reportes", "Reportes", "chart"], ["/plan", "Plan", "target"], ["/pagos", "Pagos", "swap"], ["/ajustes", "Ajustes", "gear"],
 ];
 
 const app = document.getElementById("app");

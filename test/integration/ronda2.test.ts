@@ -58,10 +58,12 @@ describe("revocar sesiones", () => {
     await api.login();
   });
 
-  test("revocar otra vez (vía Bearer) deja fuera también la versión anterior", async () => {
+  test("revocar otra vez deja fuera también la versión anterior; el token del Atajo no puede (daría una cookie de sesión)", async () => {
     const me = await new Client().login();
     const bearer = new Client({ authorization: `Bearer ${TOKEN}` });
-    const r = await bearer.post("/api/sessions/revoke");
+    assert.equal((await bearer.post("/api/sessions/revoke")).status, 403);
+    assert.equal(bearer.cookie, "");
+    const r = await (await new Client().login()).post("/api/sessions/revoke");
     assert.equal(r.status, 200);
     assert.equal((await me.get("/api/meta")).status, 401);
     assert.equal((await api.get("/api/meta")).status, 401);
