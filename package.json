@@ -27,7 +27,7 @@
     "wrangler": "^4.42.0"
   },
   "dependencies": {
-    "@simplewebauthn/server": "^13.3.3"
+    "@simplewebauthn/server": "^14.2.0"
   },
   "description": "Rastreador de finanzas personales con captura en lenguaje natural: Cloudflare Workers + D1 + PWA sin build.",
   "license": "MIT"
