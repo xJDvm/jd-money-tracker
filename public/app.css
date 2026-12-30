@@ -301,6 +301,8 @@ h1, h2, h3 { text-wrap: balance; }
 .dash { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .dash-main, .dash-side { display: contents; }
 .dash .hero-card { order: 1; } .dash .notice { order: 2; margin: 0; } .dash .accts-card { order: 3; } .dash .pay-card { order: 4; }
+.dash .paylink { order: 2; } .paylink .row > svg { width: 18px; height: 18px; flex: 0 0 auto; color: var(--text-3); }
+@media (min-width: 900px) { .dash .paylink { display: none; } }
 .dash .pace-card { order: 5; } .dash .recent-card { order: 6; }
 @media (min-width: 900px) {
   .dash { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; align-items: start; }
