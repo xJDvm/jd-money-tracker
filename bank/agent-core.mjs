@@ -20,6 +20,13 @@ export function makeApi(base, token) {
   };
 }
 
+/** Avisa una sola vez si pasa demasiado sin una vuelta nueva. Cuenta latidos y no la hora: dormir el equipo no suma. */
+export function watchdog({ limit, onStuck, every = 5000 }) {
+  let beats = 0;
+  const t = setInterval(() => { if (++beats * every > limit()) { clearInterval(t); onStuck(); } }, every);
+  return () => { beats = 0; };
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Una vuelta: latido y, si hay, una tarea. Devuelve el tipo de tarea hecha o null. */
