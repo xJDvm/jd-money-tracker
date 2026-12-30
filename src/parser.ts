@@ -3,7 +3,7 @@
 
 export type Account = { id: string; name: string; currency: string; aliases: string[] };
 export type Person = { id: string; name: string; aliases: string[] };
-export type HistoryItem = { description: string; type: "gasto" | "ingreso"; category_id: string | null; account_id: string };
+export type HistoryItem = { description: string; type: "gasto" | "ingreso"; category_id: string | null; account_id: string; person_id?: string | null };
 
 export type Draft = {
   type: "gasto" | "ingreso" | "transferencia" | "cambio_p2p";
@@ -93,6 +93,19 @@ export function suggestFromHistory(words: string[], history: HistoryItem[]): His
   return best;
 }
 
+/** Expense categories that are about someone (most of their expenses are tied to a person), e.g. "Girlfriend". */
+function personalCategories(history: HistoryItem[]): Set<string | null> {
+  const counts = new Map<string | null, { total: number; tied: number }>();
+  for (const h of history) {
+    if (h.type !== "gasto") continue;
+    const c = counts.get(h.category_id) ?? { total: 0, tied: 0 };
+    c.total++;
+    if (h.person_id) c.tied++;
+    counts.set(h.category_id, c);
+  }
+  return new Set([...counts].filter(([, c]) => c.tied * 2 > c.total).map(([id]) => id));
+}
+
 export function parse(input: string, ctx: Context): Draft[] {
   let text = norm(input);
   const review: string[] = [];
@@ -159,6 +172,7 @@ export function parse(input: string, ctx: Context): Draft[] {
     if (hasAmount || !parts.length) parts.push(p); else parts[parts.length - 1] += " " + p;
   }
 
+  const personal = personalCategories(ctx.history);
   return parts.map((p) => {
     const r = [...review];
     const amount = p.trim().split(" ").map(parseAmount).find((n) => n !== null) ?? null;
@@ -166,9 +180,13 @@ export function parse(input: string, ctx: Context): Draft[] {
     const description = cleanDesc(p) || "(sin descripción)";
     const words = description.split(" ").filter((w) => w.length > 2 && !STOP.has(w));
     const partPerson = findAlias(norm(p), ctx.people)[0]?.item.id ?? person;
-    const hist = suggestFromHistory(words, ctx.history.filter((h) => (forcedIncome ? h.type === "ingreso" : forcedExpense ? h.type === "gasto" : true)));
-    const type: "gasto" | "ingreso" = forcedIncome ? "ingreso" : forcedExpense ? "gasto" : hist?.type ?? "gasto";
-    const category_id = hist && hist.type === type ? hist.category_id : null;
+    const closest = suggestFromHistory(words, ctx.history.filter((h) => (forcedIncome ? h.type === "ingreso" : forcedExpense ? h.type === "gasto" : true)));
+    const type: "gasto" | "ingreso" = forcedIncome ? "ingreso" : forcedExpense ? "gasto" : closest?.type ?? "gasto";
+    // "cine ana" must not decide "20 cine": skip it unless that person is mentioned.
+    const mentioned = new Set([person, partPerson]);
+    const hist = type === "ingreso" ? closest : suggestFromHistory(words, ctx.history.filter((h) =>
+      h.type === "gasto" && !(h.person_id && !mentioned.has(h.person_id) && personal.has(h.category_id))));
+    const category_id = hist?.category_id ?? null;
     if (!category_id) r.push("Sin categoría");
     return {
       type, description, amount: amount ?? 0, account_id: account.id, category_id, person_id: partPerson, occurred_at: date,

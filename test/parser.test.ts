@@ -18,8 +18,8 @@ const ctx: Context = {
   history: [
     { description: "20 gasolina", type: "gasto", category_id: "g-transport", account_id: "standby" },
     { description: "35 hamburguesa", type: "gasto", category_id: "g-food", account_id: "standby" },
-    { description: "30 flores ana + 65 restaurante", type: "gasto", category_id: "g-girlfriend", account_id: "standby" },
-    { description: "restaurante con ana", type: "gasto", category_id: "g-girlfriend", account_id: "standby" },
+    { description: "30 flores ana + 65 restaurante", type: "gasto", category_id: "g-girlfriend", account_id: "standby", person_id: "ana" },
+    { description: "restaurante con ana", type: "gasto", category_id: "g-girlfriend", account_id: "standby", person_id: "ana" },
     { description: "300 pago freelance", type: "ingreso", category_id: "i-paycheck", account_id: "efectivo" },
     { description: "pago uni 380", type: "gasto", category_id: "g-education", account_id: "standby" },
   ],
@@ -123,4 +123,51 @@ test("fecha imposible (31/02) no se acepta como fecha", () => {
   const [d] = parse("el 31/02 20 gasolina", ctx);
   assert.notEqual(d.occurred_at.slice(0, 10), "2026-02-31");
   assert.equal(d.occurred_at, ctx.now);
+});
+
+test("an expense tied to a person does not set the category when that person is not mentioned", () => {
+  const cinema: Context = {
+    ...ctx,
+    history: [
+      { description: "40 cine ana", type: "gasto", category_id: "g-girlfriend", account_id: "standby", person_id: "ana" },
+      { description: "15 ida al cine", type: "gasto", category_id: "g-entertainments", account_id: "standby", person_id: null },
+      ...ctx.history,
+    ],
+  };
+  assert.equal(parse("20 cine", cinema)[0].category_id, "g-entertainments");
+  assert.equal(parse("20 cine ana", cinema)[0].category_id, "g-girlfriend");
+  assert.equal(parse("20 cine mateo", cinema)[0].category_id, "g-entertainments");
+
+  // Only person-tied matches: ask instead of guessing.
+  const [d] = parse("65 restaurante", ctx);
+  assert.equal(d.category_id, null);
+  assert.ok(d.review.includes("Sin categoría"));
+});
+
+test("an expense with a person still teaches when its category is not about people", () => {
+  const history: Context["history"] = [
+    { description: "15 helado ana", type: "gasto", category_id: "g-food", account_id: "standby", person_id: "ana" },
+    ...ctx.history,
+    { description: "10 pizza", type: "gasto", category_id: "g-food", account_id: "standby" },
+  ];
+  assert.equal(parse("10 helado", { ...ctx, history })[0].category_id, "g-food");
+});
+
+test("skipping a person's expense never turns an expense into income", () => {
+  const history: Context["history"] = [
+    { description: "navidad ana", type: "gasto", category_id: "g-girlfriend", account_id: "standby", person_id: "ana" },
+    { description: "pago empresa bono navidad", type: "ingreso", category_id: "i-paycheck", account_id: "standby" },
+  ];
+  const [d] = parse("75 perfumes navidad", { ...ctx, history });
+  assert.equal(d.type, "gasto");
+  assert.equal(d.category_id, null);
+});
+
+test("income tied to a person is still recognized without mentioning them", () => {
+  const [d] = parse("50 asesoria", {
+    ...ctx,
+    history: [{ description: "80 asesoria mateo", type: "ingreso", category_id: "i-paycheck", account_id: "standby", person_id: "mateo" }],
+  });
+  assert.equal(d.type, "ingreso");
+  assert.equal(d.category_id, "i-paycheck");
 });
