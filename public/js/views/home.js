@@ -34,7 +34,7 @@ export async function render(root, { navigate }) {
 
       <!-- En el teléfono Pagos no cabe en la barra de abajo; en escritorio ya está en la lateral. -->
       <div class="list paylink"><a class="row" href="/pagos" data-link><span class="avatar">${icon("swap")}</span>
-        <span class="body"><span class="title">Pago móvil</span><span class="meta">Pagar, aprobar y ver tus topes</span></span>${icon("right")}</a></div>
+        <span class="body"><span class="title">Banco y pago móvil</span><span class="meta">Saldo, movimientos y pagos</span></span>${icon("right")}</a></div>
 
       <section class="panel pace-card" data-pace aria-label="Ritmo de gasto">
         <div class="panel-head"><h2>Ritmo del mes</h2><span class="panel-sub">Día ${day} de ${days}</span></div>

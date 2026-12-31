@@ -2,6 +2,7 @@
 // Solo hace clic para llegar a la consulta (tu cuenta en Bs, o Consultas → Cuentas). Nunca toca otras pantallas.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
+import { advance } from "./account.mjs";
 import { DETAIL_PATH, extract, parse } from "./mercantil.mjs";
 import { hasCredentials, leaveNotice, login, state, touch } from "./session.mjs";
 
@@ -11,23 +12,6 @@ const WAIT = Number(process.env.WAIT_MS ?? 300_000);
 const say = (m) => { if (m !== say.last) process.stderr.write(`${(say.last = m)}\n`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pathOf = (p) => { const u = URL.parse(p.url()); return u && HOSTS.some((h) => u.hostname === h || u.hostname.endsWith("." + h)) ? u.pathname : null; };
-
-/** Un paso hacia el detalle, solo desde el resumen o la lista de cuentas: clic en tu cuenta en Bs y, si no abre, por el menú. */
-async function advance(page, path, attempt) {
-  await page.locator("melp-loading .overlay").first().waitFor({ state: "hidden", timeout: 20_000 }).catch(() => {});
-  if (path === "/account/account-list" || attempt === 0) {
-    const cards = page.locator(".summary-section-card", { has: page.locator(".summary-section-card-amount-data-container__currency", { hasText: /^\s*Bs\.?\s*$/ }) });
-    await cards.first().waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
-    const n = await cards.count();
-    if (n > 1) return say("Tienes varias cuentas en Bs: abre tú la que quieras leer.");
-    if (n === 1) await cards.locator(".summary-section-card-account-container__value").first().click({ timeout: 3000 });
-  } else {
-    const menu = page.locator(".sidebar.user-logged"), cuentas = menu.locator(".submenu-title", { hasText: /^\s*Cuentas\s*$/ });
-    if (!(await cuentas.first().isVisible())) await menu.locator("a", { hasText: /^\s*Consultas\s*$/ }).first().click({ timeout: 3000 });
-    await cuentas.first().click({ timeout: 3000 });
-  }
-  await page.waitForFunction((from) => location.pathname !== from, path, { timeout: 6000 });
-}
 
 // Un solo lector a la vez: dos haciendo clic en la misma página se estorban. El nuevo reemplaza al anterior.
 const LOCK = "/tmp/read.pid", PAYING = "/tmp/pay.busy";
@@ -68,7 +52,7 @@ try {
       say("El banco cerró la sesión. Esperando: vuelve a entrar en http://localhost:6080/vnc.html");
     }
     else if (raw && path !== detail) {
-      if (tries < 3) { say("Sesión abierta. Abriendo tu cuenta…"); await advance(page, path, tries++).catch(() => {}); }
+      if (tries < 3) { say("Sesión abierta. Abriendo tu cuenta…"); await advance(page, path, tries++, { onMany: () => say("Tienes varias cuentas en Bs: abre tú la que quieras leer.") }).catch(() => {}); }
       else say("No pude abrir la cuenta solo: ábrela tú en Consultas → Cuentas.");
     } else if (raw?.rows?.length) {
       // Dos lecturas iguales seguidas: evita leer la tabla a medio cargar.

@@ -49,7 +49,7 @@ const driver = makeDriver(openPage, {
   open: async () => { const all = await pages(); await login(all.find(mine) ?? all[0]); },
 });
 // Un pago espera más que cualquier plazo de la app: para entonces ella ya lo dio por verificar, y nunca lo entrega otra vez.
-for (const [k, min] of [["find", 3], ["open", 3], ["pay", 12]]) driver[k] = alone(driver[k], min * 60_000);
+for (const [k, min] of [["find", 3], ["open", 3], ["read", 3], ["pay", 12]]) driver[k] = alone(driver[k], min * 60_000);
 
 const api = makeApi(conf.APP_URL, conf.BANK_AGENT_TOKEN);
 say("Pagos encendidos");

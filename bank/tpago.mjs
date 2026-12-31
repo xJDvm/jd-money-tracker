@@ -1,5 +1,6 @@
 // Pago móvil (Tpago) en Mercantil en Línea Personas. Es el `driver` de agent-core.mjs.
 // Flujo del banco: 1 datos → 2 verificar → (3 clave temporal, si no es un contacto frecuente) → comprobante.
+import { readAccount } from "./account.mjs";
 import { matchPeople } from "./match.mjs";
 import { parseBs } from "./mercantil.mjs";
 
@@ -192,6 +193,10 @@ export function makeDriver(getPage, { touch = () => {}, open, account = "" } = {
       const people = await openFavorites(page);
       await page.locator("melp-modal-custom .fade-background.active .close-icon").click({ timeout: T }).catch(() => {});
       return matchPeople(query, people).slice(0, 20);
+    },
+    async read() {
+      const page = await ready();
+      try { return await readAccount(page, { account }); } finally { touch(); }
     },
     async pay(job, { code, submit }) {
       const page = await ready(), f = form(page), b = job.beneficiary, cents = Math.round(job.amount * 100);

@@ -6,9 +6,9 @@ import { HttpError, amount, bad, body, json, localNow, notFound, required, text,
 import { approvalOptions, challengeOf, verifyApproval } from "./passkeys";
 import { BANKS, bankCode, idNumber, parsePay, phone, type PayData } from "./pay-parse";
 import { configured, sendAll } from "./push";
+import { agentState, readRequested } from "./statement";
 
 const MIN = 60_000;
-const AGENT_ALIVE = 30_000;
 const bs = (minor: number) => `Bs ${(minor / 100).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 type Status = "buscando" | "elegir" | "por_aprobar" | "aprobado" | "ejecutando" | "codigo" | "pagado" | "fallido" | "por_verificar" | "cancelado" | "vencido";
@@ -33,12 +33,6 @@ async function sweep(env: Env) {
   ]);
 }
 
-async function agentState(env: Env) {
-  const v = await env.DB.prepare("SELECT value FROM settings WHERE key = 'bank_agent'").first<string>("value");
-  const s = v ? JSON.parse(v) as { seen: number; session: boolean } : null;
-  const online = !!s && Date.now() - s.seen < AGENT_ALIVE;
-  return { online, session: online && s.session };
-}
 async function limits(env: Env) {
   const v = await env.DB.prepare("SELECT value FROM settings WHERE key = 'pay_limits'").first<string>("value");
   return v ? JSON.parse(v) as { order: number; day: number } : null;
@@ -274,8 +268,8 @@ export async function agentNext(req: Request, env: Env) {
     .bind(JSON.stringify({ seen: Date.now(), session: session === true })).run();
   await sweep(env);
   if (session !== true) {
-    const pending = !!(await env.DB.prepare("SELECT 1 FROM pay_orders WHERE status IN ('buscando','aprobado') LIMIT 1").first());
-    return json({ ok: true, job: null, pending }); // solo se entra al banco si hay algo que hacer
+    const [orders, read] = await Promise.all([env.DB.prepare("SELECT 1 FROM pay_orders WHERE status IN ('buscando','aprobado') LIMIT 1").first(), readRequested(env)]);
+    return json({ ok: true, job: null, pending: !!orders || read, read }); // solo se entra al banco si hay algo que hacer
   }
   const claim = crypto.randomUUID();
   const o = await env.DB.prepare(
@@ -284,7 +278,8 @@ export async function agentNext(req: Request, env: Env) {
   ).bind(claim, Date.now() + 3 * MIN).first<OrderRow>();
   if (o) return json({ ok: true, job: { type: "pagar", id: o.id, claim, amount: o.amount_minor / 100, concept: o.concept, beneficiary: JSON.parse(o.beneficiary!) } });
   const s = await env.DB.prepare("SELECT id, query FROM pay_orders WHERE status = 'buscando' ORDER BY created_at LIMIT 1").first<{ id: string; query: string }>();
-  return json({ ok: true, job: s ? { type: "buscar", ...s } : null });
+  if (s) return json({ ok: true, job: { type: "buscar", ...s } });
+  return json({ ok: true, job: await readRequested(env) ? { type: "leer" } : null }); // paying and searching go first
 }
 
 /** Resultado de la búsqueda en el banco. Si no hay nadie, se busca en la lista propia. */
