@@ -50,6 +50,16 @@ Repetirlo no duplica. Todo entra "por revisar", y avisa si parece algo que ya an
 incompleta o no cuadra con el saldo del banco. El banco cierra la sesión por inactividad: hay que entrar en cada sincronización.
 El lector (`mercantil.mjs`) depende de la web actual de Mercantil; si cambia, falla con un error en vez de adivinar.
 
+## Ver el saldo y los movimientos en la app
+
+En Pagos, el botón **Consultar** (o **Actualizar**) pide una lectura: este equipo entra al banco si hace falta, abre tu
+cuenta en Bs y manda el saldo y los movimientos. Usa la misma configuración que los pagos (`personal/bank-agent.env`).
+
+- Solo entra al banco cuando lo pides. Los pagos y las búsquedas van primero.
+- Es una copia para consultar: no crea movimientos en la app ni cambia tus cuentas. Para importarlos sigue `bank:sync`.
+- Solo se ve con tu sesión de la app; el token del Atajo no puede leerlo.
+- El banco muestra el mes en curso. La app conserva los días anteriores que ya leyó, hasta 100 movimientos.
+
 ## Pagos móviles
 
 Siri o la app crean una orden → este equipo busca a la persona en los frecuentes del banco y, si no está, la app usa tu
@@ -82,6 +92,8 @@ Reglas:
 
 - Solo paga órdenes aprobadas con Face ID y dentro de los topes. El token del Atajo puede pedir pagos, no aprobarlos.
 - Compara monto, documento, teléfono y banco con la pantalla "Verifica tu operación"; si algo difiere, no confirma.
+- Tras pulsar "Aceptar" comprueba que el banco reaccionó. Si es seguro que no se envió nada, lo pulsa una sola vez más;
+  si tampoco responde, cancela el formulario y el pago queda como no enviado.
 - La casilla de guardar contacto en el banco queda siempre sin marcar.
 - Un pago que falla después de confirmarse queda "por verificar" y nunca se reintenta solo.
 - El documento es V salvo que digas "extranjero" (E), "pasaporte" (P) o "jurídico" (J).

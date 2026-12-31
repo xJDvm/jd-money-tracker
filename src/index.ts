@@ -19,6 +19,7 @@ import {
 } from "./payments";
 import { pushKey, pushTest, remindersHandler, runReminders, subscribePush, unsubscribePush } from "./push";
 import { contributeGoal, createGoal, plan, report, updateGoal } from "./reports";
+import { agentStatement, getStatement, requestStatement } from "./statement";
 
 export type { Env };
 
@@ -36,6 +37,8 @@ const routes: [string, RegExp, Handler][] = [
   ["POST", /^\/api\/movements\/([\w-]+)\/category$/, (r, env, _u, [id]) => setCategory(r, env, id)],
   ["POST", /^\/api\/movements\/([\w-]+)\/confirm$/, (_r, env, _u, [id]) => confirmMovement(env, id)],
   ["POST", /^\/api\/bank\/import$/, (r, env) => importBank(r, env)],
+  ["GET", /^\/api\/bank\/statement$/, (_r, env) => getStatement(env)],
+  ["POST", /^\/api\/bank\/statement$/, (_r, env) => requestStatement(env)],
   ["GET", /^\/api\/balances$/, (_r, env) => balances(env)],
   ["POST", /^\/api\/accounts$/, (r, env) => createAccount(r, env)],
   ["PATCH", /^\/api\/accounts\/([\w-]+)$/, (r, env, _u, [id]) => updateAccount(r, env, id)],
@@ -90,12 +93,14 @@ const routes: [string, RegExp, Handler][] = [
 // Con el token del Atajo no basta: quien lo robe no debe poder aprobar pagos, ni registrar su propio passkey,
 // ni conseguir una cookie de sesión (que es lo que devuelve /sessions/revoke).
 const SESSION_ONLY = [
+  / \/api\/bank\/statement$/, // your real bank balance: only for the app
   /^(?!GET ).* \/api\/passkeys(\/|$)/, /^POST \/api\/sessions\/revoke$/, /^(PUT|DELETE) \/api\/pay\//, /^POST \/api\/pay\/orders\/[\w-]+\/(approve|approve\/options|resolve|choose)$/,
 ];
 
 // Equipo del banco: token propio que solo abre estas rutas.
 const agentRoutes: [RegExp, Handler][] = [
   [/^\/api\/agent\/next$/, (r, env) => agentNext(r, env)],
+  [/^\/api\/agent\/statement$/, (r, env) => agentStatement(r, env)],
   [/^\/api\/agent\/orders\/([\w-]+)\/found$/, (r, env, _u, [id]) => agentFound(r, env, id)],
   [/^\/api\/agent\/orders\/([\w-]+)\/otp$/, (r, env, _u, [id]) => agentOtp(r, env, id)],
   [/^\/api\/agent\/orders\/([\w-]+)\/result$/, (r, env, _u, [id]) => agentResult(r, env, id)],

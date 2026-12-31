@@ -2,6 +2,7 @@
 //   driver.session()                 → ¿hay una sesión abierta por el dueño?
 //   driver.open()                    → inicia sesión (opcional); solo se llama si hay algo pendiente
 //   driver.find(query)               → [{name, bank_code?, id_number?, phone?, key}] de los frecuentes del banco
+//   driver.read()                    → {last4, available_minor, total_minor, balanced, movements} of the account in Bs
 //   driver.pay(job, {code, submit})  → {reference, receipt?, image?}. DEBE llamar a submit() justo antes de confirmar en el banco;
 //                                      submit(false) si el banco deja claro que aún falta un paso para pagar.
 //                                      code() espera el código SMS que dicta el dueño.
@@ -20,18 +21,38 @@ export function makeApi(base, token) {
   };
 }
 
+/** Avisa una sola vez si pasa demasiado sin una vuelta nueva. Cuenta latidos y no la hora: dormir el equipo no suma. */
+export function watchdog({ limit, onStuck, every = 5000 }) {
+  let beats = 0;
+  const t = setInterval(() => { if (++beats * every > limit()) { clearInterval(t); onStuck(); } }, every);
+  return () => { beats = 0; };
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Una vuelta: latido y, si hay, una tarea. Devuelve el tipo de tarea hecha o null. */
 export async function step(api, driver, { pollMs = 2000 } = {}) {
-  let { job, pending } = await api("next", { session: await driver.session().catch(() => false) });
+  const reason = (e) => String(e.message).split("\n")[0].slice(0, 200);
+  let { job, pending, read } = await api("next", { session: await driver.session().catch(() => false) });
   if (pending && driver.open) {
-    await driver.open();
+    try { await driver.open(); } catch (e) {
+      if (read) await api("statement", { error: reason(e) }).catch(() => {}); // so the app can say why there is no balance
+      throw e;
+    }
     ({ job } = await api("next", { session: await driver.session() }));
   }
   if (!job) return null;
   if (job.type === "buscar") {
     await api(`orders/${job.id}/found`, { matches: await driver.find(job.query) });
+    return job.type;
+  }
+  if (job.type === "leer") {
+    let data;
+    try { data = await driver.read(); } catch (e) { data = { error: reason(e) }; }
+    await api("statement", data.error ? data : {
+      last4: data.last4, available_minor: data.available_minor, total_minor: data.total_minor, balanced: data.balanced,
+      movements: data.movements.slice(0, 500),
+    }).catch(async (e) => { if (e.status === 400) await api("statement", { error: reason(e) }); else throw e; }); // a rejected read would be repeated
     return job.type;
   }
   if (job.type !== "pagar") return null;

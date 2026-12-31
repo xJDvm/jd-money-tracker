@@ -1,5 +1,6 @@
 // Pago móvil (Tpago) en Mercantil en Línea Personas. Es el `driver` de agent-core.mjs.
 // Flujo del banco: 1 datos → 2 verificar → (3 clave temporal, si no es un contacto frecuente) → comprobante.
+import { readAccount } from "./account.mjs";
 import { matchPeople } from "./match.mjs";
 import { parseBs } from "./mercantil.mjs";
 
@@ -49,6 +50,31 @@ export function checkSummary(rows, job) {
   if (!b.id_number || doc !== b.id_number) say("El documento que muestra el banco no coincide");
   if (!b.phone || maskPhone(tel) !== maskPhone(b.phone)) say("El teléfono que muestra el banco no coincide");
   if (!b.bank_code || bank !== b.bank_code) say("El banco destino no coincide");
+}
+
+/**
+ * Clicks a button that sends something to the bank and makes sure the click landed. When it surely did not (nothing
+ * was sent and the button is still waiting) it tries once more, without the pointer. Returns false if nothing was sent.
+ * @param o.click   real click
+ * @param o.again   click that does not depend on the mouse; only called when `idle` held for the whole wait
+ * @param o.sent    → has the page sent anything to the bank since the first click?
+ * @param o.idle    → is the button still there, enabled, with nothing loading?
+ * @param o.retry   runs right before the second click; may throw to stop it
+ */
+export async function press({ click, again, sent, idle, retry = () => {}, wait = 4000, every = 250 }) {
+  const ignored = async () => {
+    for (const end = Date.now() + wait; Date.now() < end; await sleep(every)) if (sent() || !(await idle())) return false;
+    return !sent();
+  };
+  try { await click(); } catch (e) {
+    if (await ignored()) return false; // something covers the button: do not click through it
+    throw e;
+  }
+  if (!(await ignored())) return true;
+  await retry();
+  if (sent()) return true;
+  await again();
+  return !(await ignored());
 }
 
 // ---------- Se ejecutan en la página ----------
@@ -127,6 +153,27 @@ async function outcome(page, ms) {
 }
 /** "¿Deseas mantener tu sesión activa?" Solo se responde durante un pago que ya aprobaste. */
 const stayIn = (page) => page.locator("melp-confirm #confirm-modal.overlay--active button.button-wrapper__btn-primary").click({ timeout: 1500 }).catch(() => {});
+const cancel = (page) => page.locator("melp-send-tpago button.button-wrapper__btn-ternary").click({ timeout: 3000 }).catch(() => {});
+/** Presses "Aceptar". The bank disables it and sends a request at once, so silence on both means the click was lost. */
+async function pressAccept(page, submit) {
+  const accept = primary(page, /^\s*Aceptar\s*$/), origin = new URL(page.url()).origin;
+  let requests = 0;
+  const onRequest = (q) => { const u = new URL(q.url()); if (q.method() === "POST" && u.origin === origin && !u.pathname.startsWith("/cdn-cgi/")) requests++; };
+  page.on("request", onRequest);
+  try {
+    await accept.waitFor({ state: "visible", timeout: T });
+    submit();
+    const landed = await press({
+      click: () => accept.click({ timeout: T }), again: () => accept.evaluate((b) => b.click()), sent: () => requests > 0,
+      // Any doubt (page changing, no answer) counts as "not idle": then it is never pressed again.
+      idle: async () => await accept.isEnabled({ timeout: 1000 }).catch(() => false) && !(await page.locator("melp-loading .overlay").first().isVisible().catch(() => true)),
+      retry: () => { submit(false); submit(); },
+    });
+    if (landed) return;
+    submit(false);
+  } finally { page.off("request", onRequest); }
+  say("El botón Aceptar del banco no respondió");
+}
 const fail = (o, text) => Object.assign(new Error(o.error ? `El banco respondió: ${o.error}` : text), { notice: o.error });
 
 /**
@@ -146,6 +193,10 @@ export function makeDriver(getPage, { touch = () => {}, open, account = "" } = {
       const people = await openFavorites(page);
       await page.locator("melp-modal-custom .fade-background.active .close-icon").click({ timeout: T }).catch(() => {});
       return matchPeople(query, people).slice(0, 20);
+    },
+    async read() {
+      const page = await ready();
+      try { return await readAccount(page, { account }); } finally { touch(); }
     },
     async pay(job, { code, submit }) {
       const page = await ready(), f = form(page), b = job.beneficiary, cents = Math.round(job.amount * 100);
@@ -174,22 +225,22 @@ export function makeDriver(getPage, { touch = () => {}, open, account = "" } = {
       await loaded(page);
       checkSummary(await page.evaluate(readRows), job);
 
-      const accept = primary(page, /^\s*Aceptar\s*$/);
-      await accept.waitFor({ state: "visible", timeout: T });
-      submit(); // con un contacto frecuente, este clic ya paga
-      await accept.click({ timeout: T });
+      // Never leave a form that is one click away from paying an order the app already gave up on.
+      let unsent = true;
+      const send = (v = true) => { submit(v); unsent = !v; };
+      const accept = () => pressAccept(page, send).catch(async (e) => { if (unsent) await cancel(page); throw e; });
+      await accept(); // con un contacto frecuente, este clic ya paga
       let o = await outcome(page, 60_000);
       if (o.otp) {
         submit(false); // el banco pide la clave: hasta enviarla no se paga nada
         const alive = setInterval(async () => { touch(); if ((await page.evaluate(readOutcome).catch(() => null))?.idle) await stayIn(page); }, 2000);
         let key;
         try { key = await code(); } catch {
-          await page.locator("melp-send-tpago button.button-wrapper__btn-ternary").click({ timeout: 3000 }).catch(() => {});
+          await cancel(page);
           say("No llegó la clave a tiempo");
         } finally { clearInterval(alive); }
         await type(page.locator("melp-otp-input #otp-input"), key, "la clave");
-        submit();
-        await accept.click({ timeout: T });
+        await accept();
         await sleep(1000);
         for (const end = Date.now() + 60_000; Date.now() < end; await sleep(500)) { o = await outcome(page, 4000); if (o.ok || o.error) break; }
       }

@@ -6,7 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY policies/ /etc/chromium/policies/managed/
 WORKDIR /app
 RUN npm init -y >/dev/null && npm install --omit=dev --no-audit --no-fund playwright-core@1.56.1
-COPY entrypoint.sh map.mjs redact.mjs mercantil.mjs read.mjs session.mjs idle.mjs \
+COPY entrypoint.sh map.mjs redact.mjs mercantil.mjs read.mjs account.mjs session.mjs idle.mjs \
      match.mjs tpago.mjs agent-core.mjs agent.mjs ./
 RUN chmod 755 entrypoint.sh && mkdir -p /profile /data && chown node:node /profile /data
 USER node

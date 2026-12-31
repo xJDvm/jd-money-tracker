@@ -1,5 +1,5 @@
 // Pagos móviles: pedir un pago, aprobarlo con Face ID, dar el código del banco y la lista propia de contactos.
-import { api, confirmSheet, esc, guard, icon, letterAvatar, money, openSheet, toast, toastError, $ } from "../ui.js";
+import { api, confirmSheet, dateShort, esc, guard, icon, letterAvatar, money, openSheet, toast, toastError, $ } from "../ui.js";
 import { approvePayment, methodName, supported } from "../passkey.js";
 
 const LABEL = {
@@ -18,10 +18,57 @@ export async function render(root, { navigate, params }) {
   return params?.id ? detail(root, params.id, navigate) : home(root, navigate);
 }
 
+/** Balance and latest movements read from the bank. Returns a function that stops the polling. */
+function bankBox(box, initial) {
+  let timer, gone = false, all = false, d = initial;
+  const FEW = 5;
+  const ago = (iso) => {
+    const min = Math.floor((Date.now() - Date.parse(iso)) / 60_000);
+    return min < 1 ? "hace un momento" : min < 60 ? `hace ${min} min` : min < 1440 ? `hace ${Math.floor(min / 60)} h` : `el ${dateShort(iso.slice(0, 10))}`;
+  };
+  const draw = () => {
+    const s = d.statement, list = s ? (all ? s.movements : s.movements.slice(0, FEW)) : [];
+    const button = `<button class="btn btn-sm" data-read ${d.reading ? "disabled" : ""}>${icon("refresh")} ${d.reading ? "Consultando…" : s ? "Actualizar" : "Consultar"}</button>`;
+    box.innerHTML = `<section class="card section bank" aria-busy="${d.reading}">
+      <div class="bank-head"><span class="muted">${s ? `Mercantil ••${esc(s.last4)}` : "Mercantil"}</span>${button}</div>
+      ${s ? `<p class="bank-balance num">${bs(s.available)}</p><p class="hint">Disponible · leído ${esc(ago(s.read_at))}</p>
+        ${s.balanced === false ? `<p class="hint">Los movimientos aún no cuadran con el saldo: el banco puede tardar en mostrarlos todos.</p>` : ""}`
+        : `<p class="hint">Consulta tu saldo y tus últimos movimientos. El equipo del banco entra a tu cuenta y los lee.</p>`}
+      <p class="hint" role="status">${d.reading ? "Entrando al banco y leyendo tu cuenta. Puede tardar un minuto." : ""}</p>
+      <p class="err" data-err>${d.error && !d.reading ? esc(d.error) : ""}</p></section>
+      ${s ? `<section class="section"><div class="section-head"><h2>Movimientos del banco</h2>${s.movements.length > FEW ? `<button data-all>${all ? "Ver menos" : `Ver ${s.movements.length}`}</button>` : ""}</div>
+        ${list.length ? `<div class="list bank-moves">${list.map((m) => `<div class="row"><span class="body"><span class="title">${esc(m.description)}</span>
+          <span class="meta">${esc([dateShort(m.date), m.reference && `Ref. ${m.reference}`].filter(Boolean).join(" · "))}</span></span>
+          <span class="amt num${m.amount > 0 ? " pos" : ""}">${money(m.amount, "VES", { sign: true })}</span></div>`).join("")}</div>` : `<div class="empty card">El banco no muestra movimientos este mes.</div>`}</section>` : ""}`;
+  };
+  const poll = () => { clearTimeout(timer); if (d.reading && !gone) timer = setTimeout(tick, 2500); };
+  const tick = async () => {
+    try {
+      const next = await api("/api/bank/statement");
+      if (gone) return;
+      const changed = next.reading !== d.reading;
+      d = next;
+      if (changed) { draw(); if (!d.error) toast("Saldo actualizado"); }
+    } catch (e) { if (gone || e.status === 401) return; } // a dropped connection: keep asking
+    poll();
+  };
+  box.onclick = async (e) => {
+    if (e.target.closest("[data-all]")) { all = !all; return draw(); }
+    const b = e.target.closest("[data-read]");
+    if (!b) return;
+    await guard(b, async () => {
+      try { d = await api("/api/bank/statement", { method: "POST" }); if (!gone) { draw(); poll(); } }
+      catch (ex) { const err = $("[data-err]", box); if (err) err.textContent = ex.message; }
+    });
+  };
+  draw(); poll();
+  return () => { gone = true; clearTimeout(timer); };
+}
+
 async function home(root, navigate) {
   root.innerHTML = `<header class="topbar"><h1>Pagos</h1></header><div class="skeleton" style="height:240px"></div>`;
-  const [d, c] = await Promise.all([api("/api/pay/orders"), api("/api/pay/contacts")]);
-  root.innerHTML = `<header class="topbar"><h1>Pagos</h1></header>
+  const [d, c, bank] = await Promise.all([api("/api/pay/orders"), api("/api/pay/contacts"), api("/api/bank/statement")]);
+  root.innerHTML = `<header class="topbar"><h1>Pagos</h1></header><div data-bank></div>
     <section class="card section">
       <form data-new novalidate><label class="field"><span>Nuevo pago móvil</span><input class="input" name="text" maxlength="400" autocomplete="off" placeholder="500 bs a andres ng"></label>
       <p class="hint">También con datos: "500 bs al 0414 123 45 67, cédula 12345678, Mercantil, y guárdalo como Andrés".</p><p class="err" data-err></p>
@@ -40,7 +87,8 @@ async function home(root, navigate) {
       <span class="body"><span class="title">${d.limits ? `${bs(d.limits.order)} por pago · ${bs(d.limits.day)} al día` : "Define tus topes para empezar"}</span>
       <span class="meta">${d.limits ? `Hoy llevas ${bs(d.spent_today)}` : "Sin topes no se puede pagar"}</span></span></button></div></section>`;
 
-  const reload = () => home(root, navigate).catch(toastError);
+  let stop = bankBox($("[data-bank]", root), bank);
+  const reload = async () => { stop(); try { stop = await home(root, navigate); } catch (e) { toastError(e); } };
   $("[data-new]", root).addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.currentTarget, err = $("[data-err]", form), text = form.elements.text.value.trim();
@@ -56,6 +104,7 @@ async function home(root, navigate) {
   $("[data-addc]", root).addEventListener("click", () => contactSheet(null, c.banks, reload));
   $("[data-limits]", root).addEventListener("click", () => limitsSheet(d.limits, reload));
   root.querySelectorAll("[data-c]").forEach((b) => b.addEventListener("click", () => contactSheet(c.contacts.find((x) => x.id === b.dataset.c), c.banks, reload)));
+  return () => stop();
 }
 
 async function detail(root, id, navigate) {

@@ -297,7 +297,7 @@ export async function capture(req: Request, env: Env, source: string) {
     env.DB.prepare("SELECT id, name, currency, aliases FROM accounts ORDER BY active DESC, sort").all<{ id: string; name: string; currency: string; aliases: string }>(),
     env.DB.prepare("SELECT id, name, aliases FROM people").all<{ id: string; name: string; aliases: string }>(),
     env.DB.prepare(
-      `SELECT m.description, m.type, m.category_id, l.account_id FROM movements m JOIN legs l ON l.movement_id = m.id
+      `SELECT m.description, m.type, m.category_id, m.person_id, l.account_id FROM movements m JOIN legs l ON l.movement_id = m.id
        WHERE m.type IN ('gasto','ingreso') AND m.category_id IS NOT NULL AND m.voided_at IS NULL AND m.status = 'confirmado'
        ORDER BY m.occurred_at DESC LIMIT 3000`,
     ).all<HistoryItem>(),
