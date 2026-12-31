@@ -82,6 +82,8 @@ Reglas:
 
 - Solo paga órdenes aprobadas con Face ID y dentro de los topes. El token del Atajo puede pedir pagos, no aprobarlos.
 - Compara monto, documento, teléfono y banco con la pantalla "Verifica tu operación"; si algo difiere, no confirma.
+- Tras pulsar "Aceptar" comprueba que el banco reaccionó. Si es seguro que no se envió nada, lo pulsa una sola vez más;
+  si tampoco responde, cancela el formulario y el pago queda como no enviado.
 - La casilla de guardar contacto en el banco queda siempre sin marcar.
 - Un pago que falla después de confirmarse queda "por verificar" y nunca se reintenta solo.
 - El documento es V salvo que digas "extranjero" (E), "pasaporte" (P) o "jurídico" (J).
